@@ -32,9 +32,23 @@ R5 stays quiet - faults are kept orthogonal on purpose, so a test can enable
 exactly one and know what to expect.
 
 Offline and deterministic: no network call, and the same seed gives the same
-bytes. The product mix is grounded in the registration data the PRD cites
-(Vahan / EVreporter / JMK: e-2W and e-3W dominate Indian EV battery volumes),
-baked in below rather than fetched.
+bytes.
+
+Where the numbers come from - read this before quoting any of them
+------------------------------------------------------------------
+**No real dataset was used.** Every SKU, weight, share and volume below is
+invented. The PRD lists real sources (Vahan, EVreporter, JMK) for grounding
+the product mix; they have *not* been fetched or derived from. The share
+weights encode only the general fact that e-2W and e-3W dominate Indian EV
+battery volumes, which is a plausible shape, not a measured one.
+
+That is fine for what this fixture is for - proving the engine computes and
+catches what it should, against an answer known by construction. It is not
+fine for anything else. These figures must not be quoted as market data, used
+in a pitch, or treated as representative of a real producer's book.
+
+To ground it properly, pull the Vahan or EVreporter splits and replace the
+`share` values in CATALOGUE, citing the release you used.
 """
 
 from __future__ import annotations
