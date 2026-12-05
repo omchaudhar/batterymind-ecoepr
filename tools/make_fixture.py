@@ -41,8 +41,10 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import io
 import json
 import random
+import re
 import sys
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -642,13 +644,63 @@ def write(fixture: Fixture, out_dir: str | Path) -> Path:
     sheet.append(list(BUILD_HEADERS))
     for row in fixture.builds:
         sheet.append([row.get(header, "") for header in BUILD_HEADERS])
-    workbook.save(out / "build_sheet.xlsx")
+
+    # An XLSX is a zip, and openpyxl stamps it with the current time - both in
+    # docProps/core.xml and in each zip member's header. That makes the bytes
+    # differ between two runs of the same seed, which breaks the content hash
+    # the audit trail depends on and made the determinism test pass only when
+    # both runs happened to land in the same second. Pin every timestamp to the
+    # period being generated, so the same seed really does give the same bytes.
+    stamp = _dt.datetime.combine(fixture.period_start, _dt.time(9, 0))
+    workbook.properties.creator = "EcoEPR fixture generator"
+    workbook.properties.lastModifiedBy = "EcoEPR fixture generator"
+    workbook.properties.created = stamp
+    workbook.properties.modified = stamp
+
+    xlsx_path = out / "build_sheet.xlsx"
+    workbook.save(xlsx_path)
+    _normalise_zip_times(xlsx_path, stamp)
 
     (out / "ground_truth.json").write_text(
         json.dumps(fixture.ground_truth, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return out
+
+
+def _normalise_zip_times(path: Path, stamp: _dt.datetime) -> None:
+    """Rewrite an XLSX so every zip member carries the same fixed timestamp.
+
+    Zip member headers hold a local date_time, which openpyxl fills from the
+    clock. Rewriting them is the only way to make the file byte-reproducible.
+    """
+    import zipfile
+
+    raw = path.read_bytes()
+    members: list[tuple[zipfile.ZipInfo, bytes]] = []
+    with zipfile.ZipFile(io.BytesIO(raw)) as source:
+        for info in source.infolist():
+            members.append((info, source.read(info.filename)))
+
+    fixed = (stamp.year, stamp.month, stamp.day, stamp.hour, stamp.minute, stamp.second)
+    iso = stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as target:
+        for info, content in members:
+            if info.filename == "docProps/core.xml":
+                # openpyxl rewrites dcterms:modified from the clock at save
+                # time, ignoring what was set on workbook.properties.
+                text = content.decode("utf-8")
+                for tag in ("created", "modified"):
+                    text = re.sub(
+                        rf"(<dcterms:{tag}[^>]*>)[^<]*(</dcterms:{tag}>)",
+                        rf"\g<1>{iso}\g<2>",
+                        text,
+                    )
+                content = text.encode("utf-8")
+            replacement = zipfile.ZipInfo(info.filename, date_time=fixed)
+            replacement.compress_type = info.compress_type
+            replacement.external_attr = info.external_attr
+            target.writestr(replacement, content)
 
 
 def _write_csv(path: Path, headers: tuple[str, ...], rows: list[dict]) -> None:

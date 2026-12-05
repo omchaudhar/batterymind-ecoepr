@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Battery master — EcoEPR{% endblock %}
+{% block body %}
+<h1>Battery master</h1>
+<p class="sub">SKU to chemistry, category and weight — and where that weight
+came from.</p>
+
+{% if health.problem_count %}
+<div class="notice warn">
+  <strong>{{ health.problem_count }} of {{ health.total }} SKUs need attention.</strong>
+  A consultant we interviewed named stale product-level weight as the single
+  most common failure he sees: if the weight is wrong, every downstream figure
+  is wrong.
+</div>
+{% else %}
+<div class="notice good"><strong>All {{ health.total }} SKUs have a verified
+weight and a category.</strong></div>
+{% endif %}
+
+<div class="filters">
+  <a href="/master" class="{{ 'on' if not problems }}">All {{ health.total }}</a>
+  <a href="/master?problems=1" class="{{ 'on' if problems }}">Need attention {{ health.problem_count }}</a>
+  <form method="get" action="/master" class="inline-form" style="margin-left:8px">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search SKU or description" style="width:220px">
+    <button type="submit" class="small">Search</button>
+  </form>
+</div>
+
+<div class="panel tight">
+<table>
+  <thead><tr>
+    <th>SKU</th><th>Chemistry</th><th>Category</th><th class="num">Pack kg</th>
+    <th>Weight basis</th><th>Verified</th><th class="num">Set size</th>
+    <th>Problem</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td class="mono">{{ r.master.sku_code }}
+      {% if r.master.description %}<br><span class="faint" style="font-size:11px">{{ r.master.description }}</span>{% endif %}
+      {% if r.alias_count %}<br><span class="faint" style="font-size:11px">{{ r.alias_count }} alias(es)</span>{% endif %}
+    </td>
+    <td>{{ r.master.chemistry.value }}</td>
+    <td>{% if r.master.bwmr_category %}{{ r.master.bwmr_category.value }}{% else %}<span class="tag BLOCKER">none</span>{% endif %}</td>
+    <td class="num">{{ r.master.pack_weight_kg if r.master.pack_weight_kg is not none else '—' }}</td>
+    <td>{% if r.master.weight_source %}<span class="tag {{ r.master.weight_source.value }}">{{ r.master.weight_source.value }}</span>{% else %}—{% endif %}</td>
+    <td>{{ r.master.weight_verified_on|date }}{% if r.is_stale %}<br><span class="tag LOW">stale</span>{% endif %}</td>
+    <td class="num">{{ r.master.pieces_per_set if r.master.pieces_per_set is not none else '—' }}</td>
+    <td>{% if r.problem %}<span class="warn-text" style="font-size:12px">{{ r.problem }}</span>{% endif %}</td>
+    <td>
+      <form method="post" action="/master/{{ r.master.sku_id }}/weigh" class="inline-form">
+        <input type="text" name="weight_kg" placeholder="kg" style="width:72px"
+               value="{{ r.master.pack_weight_kg if r.master.pack_weight_kg is not none else '' }}">
+        <button type="submit" class="small" title="Sets the weight, marks it WEIGHED and stamps today">Weighed</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  {% if not rows %}
+  <tr><td colspan="9" class="muted">No SKUs. Import a product list on the
+    import screen, or add one below.</td></tr>
+  {% endif %}
+  </tbody>
+</table>
+</div>
+
+<p class="sub">“Weighed” is one click because it is the action that clears both
+an estimated weight and a stale one: it sets the figure, marks it
+<span class="mono">WEIGHED</span> and stamps today.</p>
+
+<h2>Add or edit a SKU</h2>
+<div class="panel">
+<form method="post" action="/master/save">
+  <div class="grid-form">
+    <div><label for="sku_code">SKU code</label>
+      <input type="text" name="sku_code" id="sku_code" required></div>
+    <div><label for="description">Description</label>
+      <input type="text" name="description" id="description"></div>
+    <div><label for="chemistry">Chemistry</label>
+      <select name="chemistry" id="chemistry">
+        {% for c in chemistries %}<option value="{{ c.value }}">{{ c.value }}</option>{% endfor %}
+      </select></div>
+    <div><label for="bwmr_category">BWMR category</label>
+      <select name="bwmr_category" id="bwmr_category">
+        <option value="">— none —</option>
+        {% for c in categories %}<option value="{{ c.value }}">{{ c.value }}</option>{% endfor %}
+      </select></div>
+    <div><label for="pack_weight_kg">Pack weight (kg)</label>
+      <input type="text" name="pack_weight_kg" id="pack_weight_kg"></div>
+    <div><label for="weight_source">Weight basis</label>
+      <select name="weight_source" id="weight_source">
+        <option value="">— none —</option>
+        {% for w in weight_sources %}<option value="{{ w.value }}">{{ w.value }}</option>{% endfor %}
+      </select></div>
+    <div><label for="weight_verified_on">Verified on</label>
+      <input type="date" name="weight_verified_on" id="weight_verified_on"></div>
+    <div><label for="pieces_per_set">Pieces per set</label>
+      <input type="text" name="pieces_per_set" id="pieces_per_set"></div>
+  </div>
+  <button class="primary" type="submit" style="margin-top:12px">Save</button>
+  <span class="muted" style="font-size:12px;margin-left:10px">An existing SKU
+    code updates that row.</span>
+</form>
+</div>
+<p class="sub">A blank weight or category is stored as nothing, not as zero —
+those are exactly the states R3 and R4 exist to report, and a placeholder
+would hide a blocker instead of raising it.</p>
+
+{% if aliases %}
+<h2>Confirmed aliases</h2>
+<div class="panel tight">
+<table>
+  <thead><tr><th>Written as</th><th>Resolves to</th><th>System</th><th>Confirmed</th><th></th></tr></thead>
+  <tbody>
+  {% for a in aliases %}
+  <tr>
+    <td class="mono">{{ a.alias.alias_text }}</td>
+    <td class="mono">{{ a.sku_code }}</td>
+    <td>{{ a.alias.source_system.value }}</td>
+    <td>{{ a.alias.confirmed_on|date }}</td>
+    <td><form method="post" action="/alias/{{ a.alias.alias_id }}/delete">
+      <button type="submit" class="link danger small">Remove</button></form></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

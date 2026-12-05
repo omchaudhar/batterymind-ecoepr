@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Confirm columns — EcoEPR{% endblock %}
+{% block body %}
+<h1>Which column is which?</h1>
+<p class="sub">
+  {{ original_name }} · {{ preview.row_count }} rows ·
+  <span class="tag {{ preview.kind.value }}">{{ preview.kind.value }}</span> ·
+  <span class="mono">{{ preview.sha256[:16] }}…</span>
+</p>
+
+{% if preview.already_imported %}
+<div class="notice warn"><strong>Already imported.</strong> A file with exactly
+these bytes is already loaded, so loading it again will not change the figure.</div>
+{% endif %}
+
+{% if preview.mapping.missing_required %}
+<div class="notice bad">
+  <strong>Pick a column for
+  {{ preview.mapping.missing_required | join(', ') }}.</strong>
+  This file cannot be loaded without {{ 'it' if preview.mapping.missing_required|length == 1 else 'them' }}.
+</div>
+{% elif preview.mapping.needs_confirmation %}
+<div class="notice warn">
+  <strong>Check {{ preview.mapping.needs_confirmation|length }} guess(es).</strong>
+  A column matched by similarity rather than by name is marked below. A wrong
+  column moves every figure, so nothing fuzzy is used until you confirm it.
+</div>
+{% else %}
+<div class="notice good"><strong>Every column recognised by name.</strong>
+Confirm and this mapping is remembered for next quarter.</div>
+{% endif %}
+
+<form method="post" action="/import/commit">
+<input type="hidden" name="staged" value="{{ staged }}">
+<input type="hidden" name="kind" value="{{ preview.kind.value }}">
+<input type="hidden" name="original_name" value="{{ original_name }}">
+
+<div class="panel">
+<table>
+  <thead><tr><th>EcoEPR needs</th><th>Column in your file</th><th>How it matched</th></tr></thead>
+  <tbody>
+  {% for field in required %}
+  {% set m = preview.mapping.matched.get(field) %}
+  <tr>
+    <td><strong>{{ field }}</strong><br><span class="faint" style="font-size:11px">required</span></td>
+    <td>
+      <select name="map_{{ field }}">
+        <option value="">— not in this file —</option>
+        {% for h in preview.mapping.headers %}
+        <option value="{{ h }}" {{ 'selected' if m and m.header == h }}>{{ h }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td>{% if m %}<span class="tag {{ 'WARNING' if m.method == 'FUZZY' else 'HIGH' }}">{{ m.method }}</span>
+        {% if m.method == 'FUZZY' %} <span class="faint">{{ m.score }}% similar</span>{% endif %}
+        {% else %}<span class="tag BLOCKER">missing</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  {% for field in optional %}
+  {% set m = preview.mapping.matched.get(field) %}
+  <tr>
+    <td>{{ field }}<br><span class="faint" style="font-size:11px">optional</span></td>
+    <td>
+      <select name="map_{{ field }}">
+        <option value="">— not in this file —</option>
+        {% for h in preview.mapping.headers %}
+        <option value="{{ h }}" {{ 'selected' if m and m.header == h }}>{{ h }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td>{% if m %}<span class="tag {{ 'WARNING' if m.method == 'FUZZY' else 'HIGH' }}">{{ m.method }}</span>
+        {% if m.method == 'FUZZY' %} <span class="faint">{{ m.score }}% similar</span>{% endif %}
+        {% else %}<span class="faint">—</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if not preview.mapping.header_for('unit') %}
+<div class="notice warn" style="margin:14px 0 0">
+  <strong>No unit column.</strong> Every line will be read as pieces. If any
+  line is in sets or kilograms, map a unit column instead.
+</div>
+{% endif %}
+
+{% if preview.mapping.unmapped_headers %}
+<p class="sub" style="margin:14px 0 0">Not used:
+  {% for h in preview.mapping.unmapped_headers %}<span class="mono">{{ h }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
+</p>
+{% endif %}
+</div>
+
+<h2>First rows, as the file wrote them</h2>
+<div class="panel tight" style="overflow-x:auto">
+<table>
+  <thead><tr><th class="num">Row</th>{% for h in preview.mapping.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in preview.sample %}
+  <tr><td class="num faint">{{ row.get('_row_number') }}</td>
+  {% for h in preview.mapping.headers %}<td class="mono">{{ row.get(h) if row.get(h) is not none else '' }}</td>{% endfor %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<p style="margin-top:16px">
+  <button class="primary" type="submit">Load {{ preview.row_count }} rows</button>
+  <a class="btn" href="/import" style="margin-left:6px">Cancel</a>
+</p>
+</form>
+{% endblock %}

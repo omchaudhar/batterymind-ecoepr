@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ecoepr-mvp",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--project", "/Users/om/Downloads/ecoepr-mvp", "python", "-m", "ecoepr.web.app", "--port", "8372"],
+      "port": 8372
+    }
+  ]
+}

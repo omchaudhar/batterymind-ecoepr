@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ line_key }} — EcoEPR{% endblock %}
+{% block body %}
+<h1 class="mono">{{ line_key }}</h1>
+<p class="sub">One source line, exactly as the file wrote it.</p>
+
+<div class="row">
+<div>
+<h2>As written in the file</h2>
+<div class="panel tight">
+<table><tbody>
+{% for key, value in raw.items() %}
+<tr><td class="muted">{{ key }}</td><td class="mono">{{ value if value is not none else '—' }}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+<p class="sub">These are the values the rules read. The typed columns in the
+database hold only what parsed — a date column cannot store
+<span class="mono">31-06-2026</span>, and a database that cannot store it
+cannot report it either.</p>
+</div>
+
+<div>
+<h2>Source document</h2>
+<div class="panel tight">
+<table><tbody>
+<tr><td class="muted">File</td><td>{{ row.filename }}</td></tr>
+<tr><td class="muted">Kind</td><td><span class="tag {{ row.kind }}">{{ row.kind }}</span></td></tr>
+<tr><td class="muted">Row in file</td><td>{{ row.row_number }}</td></tr>
+<tr><td class="muted">Imported</td><td>{{ row.imported_on }}</td></tr>
+<tr><td class="muted">SHA-256</td><td class="mono" style="word-break:break-all">{{ row.sha256 }}</td></tr>
+</tbody></table>
+</div>
+<p class="sub">The hash is of the whole file as imported, so the bytes behind
+this line can be proved if the figure is ever challenged.</p>
+</div>
+</div>
+{% endblock %}

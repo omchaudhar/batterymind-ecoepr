@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Resolve — EcoEPR{% endblock %}
+{% block body %}
+<h1>Resolve</h1>
+<p class="sub">Product codes in your files that do not match the battery
+master. {% if period %}Period {{ period }}.{% endif %}</p>
+
+{% if not queue %}
+<div class="notice good">
+  <strong>Nothing to resolve.</strong> Every product code in the loaded files
+  matches the battery master, by code, by a confirmed alias, or by spelling.
+</div>
+{% else %}
+<div class="notice">
+  <strong>{{ queue|length }} code(s) to decide, commonest first.</strong>
+  Confirming one writes an alias, so the same spelling resolves by itself next
+  quarter. Nothing here is matched automatically: a confident wrong match
+  moves mass between categories unnoticed, which two of the people we
+  interviewed had already been bitten by.
+</div>
+
+<p class="sub faint">Keys: <span class="key">1</span>–<span class="key">3</span>
+pick a candidate for the first card, <span class="key">Enter</span> confirms it.</p>
+
+{% for item in queue %}
+<div class="queue-item {{ 'active' if loop.first }}" data-index="{{ loop.index0 }}">
+  <div class="queue-head">
+    <div>
+      <span class="code">{{ item.sku_text }}</span>
+      <span class="faint" style="margin-left:8px">{{ item.line_count }} line(s)
+        in {{ item.source_systems | join(', ') }}</span>
+    </div>
+  </div>
+
+  {% if item.candidates %}
+  <form method="post" action="/resolve/confirm">
+    <input type="hidden" name="sku_text" value="{{ item.sku_text }}">
+    <div class="candidates">
+      {% for c in item.candidates %}
+      <label class="candidate">
+        <input type="radio" name="sku_id" value="{{ c.sku_id }}" {{ 'checked' if loop.first }}
+               style="width:auto;margin:0">
+        <span class="mono"><strong>{{ c.sku_code }}</strong></span>
+        <span class="muted" style="flex:1">{{ c.description or '' }}</span>
+        <span class="score">{{ c.score }}% similar</span>
+        {% if loop.index <= 3 %}<span class="key">{{ loop.index }}</span>{% endif %}
+      </label>
+      {% endfor %}
+    </div>
+    <button class="primary" type="submit" style="margin-top:10px">Confirm — write the alias</button>
+  </form>
+  {% else %}
+  <p class="muted" style="font-size:13px">Nothing in the battery master is
+  close to this code. Add the SKU on the
+  <a href="/master">battery master</a> screen, or correct the source file.</p>
+  <form method="post" action="/resolve/confirm" class="inline-form" style="margin-top:8px">
+    <input type="hidden" name="sku_text" value="{{ item.sku_text }}">
+    <div style="min-width:260px">
+      <label>Point it at an existing SKU</label>
+      <select name="sku_id">
+        {% for m in masters %}
+        <option value="{{ m.master.sku_id }}">{{ m.master.sku_code }} — {{ m.master.description or '' }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit">Confirm</button>
+  </form>
+  {% endif %}
+</div>
+{% endfor %}
+
+<p class="sub">After confirming, reconcile again from the
+<a href="/">reconciliation screen</a> — the mass those lines carry will join
+the figure.</p>
+
+<script>
+// Keyboard-driven, because this is where the human work actually happens and
+// the PRD asks for it to be fast. Only the first card is wired: a producer
+// works down the list one decision at a time.
+document.addEventListener('keydown', function (event) {
+  var card = document.querySelector('.queue-item.active');
+  if (!card || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)
+      && document.activeElement.type !== 'radio') return;
+
+  if (event.key >= '1' && event.key <= '3') {
+    var radios = card.querySelectorAll('input[name="sku_id"]');
+    var pick = radios[parseInt(event.key, 10) - 1];
+    if (pick) { pick.checked = true; event.preventDefault(); }
+  } else if (event.key === 'Enter') {
+    var form = card.querySelector('form');
+    if (form) { form.submit(); event.preventDefault(); }
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

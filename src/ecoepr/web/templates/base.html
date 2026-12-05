@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}EcoEPR{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">EcoEPR <span>{{ METHOD_VERSION }}</span></div>
+  <nav class="tabs">
+    <a href="/import" class="{{ 'on' if nav == 'import' }}">Import</a>
+    <a href="/master" class="{{ 'on' if nav == 'master' }}">Battery master</a>
+    <a href="/resolve" class="{{ 'on' if nav == 'resolve' }}">Resolve{% if queue_size %}<span class="count">{{ queue_size }}</span>{% endif %}</a>
+    <a href="/" class="{{ 'on' if nav == 'reconciliation' }}">Reconciliation</a>
+    <a href="/exceptions" class="{{ 'on' if nav == 'exceptions' }}">Exceptions{% if open_blockers %}<span class="count">{{ open_blockers }}</span>{% endif %}</a>
+    <a href="/audit" class="{{ 'on' if nav == 'audit' }}">Audit pack</a>
+    <a href="/calendar" class="{{ 'on' if nav == 'calendar' }}">Calendar</a>
+  </nav>
+</header>
+<main>
+{% block body %}{% endblock %}
+</main>
+<footer class="foot">
+  <span class="local">Nothing leaves this machine.</span>
+  No network request is made by this application. Your data is in
+  <span class="mono">{{ DATA_DIR }}</span>.
+</footer>
+</body>
+</html>

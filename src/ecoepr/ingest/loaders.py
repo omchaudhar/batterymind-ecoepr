@@ -1,18 +1,22 @@
 """Loading files into SQLite, and SQLite into the engine's frame.
 
-Header synonyms are resolved once, here, by `_field`. The `raw` column stores
-the row under canonical keys with values **exactly as written** - so the rules
-read what the file said, while the typed columns beside it hold only the values
-that parsed. Phase 2 replaces this fixed synonym list with real column mapping.
+Which column is which is decided by `mapping.py`, not here, and the chosen
+mapping is remembered per source kind so a producer is asked once rather than
+every quarter.
+
+The `raw` column stores each row under canonical keys with values **exactly as
+written**, so the rules read what the file said. The typed columns beside it
+hold only the values that parsed - a typed DATE column cannot hold
+`31-06-2026`, and a database that cannot store it cannot report it either.
 """
 
 from __future__ import annotations
 
 import datetime as _dt
 import sqlite3
+from dataclasses import dataclass, field as _field
 from decimal import Decimal
 from pathlib import Path
-from typing import Iterable, Mapping
 
 import pandas as pd
 
@@ -29,25 +33,26 @@ from ..engine.context import ReconciliationConfig, RuleContext
 from ..engine.frames import new_line_frame
 from ..models import BatteryMaster, SkuAlias, SourceDocument
 from ..quantities import try_D
+from .mapping import Mapping, detect, load_mapping, resolve_row, save_mapping
 from .readers import FileRead, read_tabular
 
-#: Canonical field -> accepted header spellings, first match wins.
-_SYNONYMS: dict[str, tuple[str, ...]] = {
-    "sku_text": ("sku_code", "sku", "product_code", "item_code", "material_code"),
-    "invoice_no": ("invoice_no", "invoice_number", "bill_no", "document_no"),
-    "date": ("invoice_date", "build_date", "date", "posting_date", "doc_date"),
-    "customer": ("customer", "customer_name", "buyer", "party"),
-    "quantity": ("quantity", "qty", "quantity_built", "units", "pieces"),
-    "unit": ("unit", "uom", "unit_of_measure"),
-    "category": ("category", "bwmr_category", "battery_category"),
-    "state": ("state", "ship_to_state", "place_of_supply"),
-    "value_inr": ("value_inr", "value", "amount", "taxable_value"),
-    "weighed_total_kg": ("weighed_total_kg", "weighed_kg", "actual_weight_kg"),
+#: Master columns are its own concern, not the line-source mapping's.
+_MASTER_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "sku_code": ("sku_code", "sku", "product_code", "item_code"),
+    "description": ("description", "name", "product_name"),
+    "chemistry": ("chemistry", "cell_chemistry"),
+    "bwmr_category": ("bwmr_category", "category", "battery_category"),
+    "nominal_capacity_kwh": ("nominal_capacity_kwh", "capacity_kwh", "kwh"),
+    "pack_weight_kg": ("pack_weight_kg", "weight_kg", "pack_weight"),
+    "weight_source": ("weight_source", "weight_basis"),
+    "weight_verified_on": ("weight_verified_on", "verified_on", "weighed_on"),
+    "pieces_per_set": ("pieces_per_set", "set_size", "pcs_per_set"),
+    "notes": ("notes", "remarks", "comment"),
 }
 
 
-def _field(row: Mapping[str, object], name: str) -> object:
-    for key in _SYNONYMS[name]:
+def _master_field(row: dict, name: str) -> object:
+    for key in _MASTER_SYNONYMS[name]:
         if key in row and row[key] is not None:
             return row[key]
     return None
@@ -61,7 +66,80 @@ def _text(value: object) -> str | None:
         return value.isoformat(sep=" ")
     if isinstance(value, _dt.date):
         return value.isoformat()
-    return str(value).strip() or None
+    text = str(value).strip()
+    return text or None
+
+
+# --- Preview, for the import screen --------------------------------------
+
+
+@dataclass(slots=True)
+class FilePreview:
+    """What the import screen shows before anything is written.
+
+    Nothing is inserted to produce this: the user sees the content hash, the
+    proposed mapping and the first rows, and confirms before the file lands.
+    """
+
+    path: Path
+    kind: SourceKind
+    sha256: str
+    row_count: int
+    mapping: Mapping
+    sample: list[dict] = _field(default_factory=list)
+    already_imported: bool = False
+
+    @property
+    def filename(self) -> str:
+        return self.path.name
+
+
+def preview_file(
+    conn: sqlite3.Connection,
+    path: str | Path,
+    kind: SourceKind,
+    sample_rows: int = 8,
+) -> FilePreview:
+    read = read_tabular(path)
+    headers = _headers_of(read)
+    mapping = detect(headers, kind, load_mapping(conn, kind))
+    seen = conn.execute(
+        "SELECT 1 FROM source_document WHERE sha256 = ? AND kind = ?",
+        (read.sha256, kind.value),
+    ).fetchone()
+    return FilePreview(
+        path=Path(path),
+        kind=kind,
+        sha256=read.sha256,
+        row_count=read.row_count,
+        mapping=mapping,
+        sample=read.rows[:sample_rows],
+        already_imported=seen is not None,
+    )
+
+
+def _headers_of(read: FileRead) -> list[str]:
+    if not read.rows:
+        return []
+    headers: list[str] = []
+    for row in read.rows[:5]:  # a ragged CSV can omit keys on a short row
+        for key in row:
+            if key != "_row_number" and key not in headers:
+                headers.append(key)
+    return headers
+
+
+class MappingIncomplete(ValueError):
+    """Raised when a file cannot be loaded because a required column is unmapped."""
+
+    def __init__(self, mapping: Mapping) -> None:
+        self.mapping = mapping
+        super().__init__(
+            "cannot load "
+            + mapping.kind.value
+            + ": no column mapped for "
+            + ", ".join(mapping.missing_required)
+        )
 
 
 # --- Documents -------------------------------------------------------------
@@ -107,19 +185,36 @@ def register_document(
     )
 
 
+def list_documents(conn: sqlite3.Connection) -> list[SourceDocument]:
+    return [
+        SourceDocument(
+            doc_id=int(row["doc_id"]),
+            kind=SourceKind(row["kind"]),
+            filename=row["filename"],
+            sha256=row["sha256"],
+            imported_on=row["imported_on"],
+            row_count=int(row["row_count"]),
+        )
+        for row in conn.execute(
+            "SELECT * FROM source_document ORDER BY doc_id DESC"
+        )
+    ]
+
+
+def delete_document(conn: sqlite3.Connection, doc_id: int) -> None:
+    """Remove a document and its lines. Cascades, so the figure moves."""
+    conn.execute("DELETE FROM source_document WHERE doc_id = ?", (doc_id,))
+
+
 # --- Battery master --------------------------------------------------------
 
 
 def load_master(conn: sqlite3.Connection, path: str | Path) -> int:
-    """Seed the battery master from the producer's existing product list.
-
-    Phase 2 gives this a CRUD screen. For phase 1 the master arrives as a file,
-    which is also how a real producer has it: a spreadsheet.
-    """
+    """Seed or update the battery master from a product list."""
     read = read_tabular(path)
-    inserted = 0
+    count = 0
     for row in read.rows:
-        sku_code = _text(_field(row, "sku_text"))
+        sku_code = _text(_master_field(row, "sku_code"))
         if not sku_code:
             continue
         conn.execute(
@@ -142,19 +237,19 @@ def load_master(conn: sqlite3.Connection, path: str | Path) -> int:
             """,
             (
                 sku_code,
-                _text(row.get("description")),
-                _enum_text(row.get("chemistry"), Chemistry, Chemistry.OTHER),
-                _enum_text(_field(row, "category"), BwmrCategory, None),
-                try_D(row.get("nominal_capacity_kwh")),
-                try_D(row.get("pack_weight_kg")),
-                _enum_text(row.get("weight_source"), WeightSource, None),
-                try_parse_date(row.get("weight_verified_on")),
-                try_D(row.get("pieces_per_set")),
-                _text(row.get("notes")),
+                _text(_master_field(row, "description")),
+                _enum_text(_master_field(row, "chemistry"), Chemistry, Chemistry.OTHER),
+                _enum_text(_master_field(row, "bwmr_category"), BwmrCategory, None),
+                try_D(_master_field(row, "nominal_capacity_kwh")),
+                try_D(_master_field(row, "pack_weight_kg")),
+                _enum_text(_master_field(row, "weight_source"), WeightSource, None),
+                try_parse_date(_master_field(row, "weight_verified_on")),
+                try_D(_master_field(row, "pieces_per_set")),
+                _text(_master_field(row, "notes")),
             ),
         )
-        inserted += 1
-    return inserted
+        count += 1
+    return count
 
 
 def _enum_text(value: object, enum_cls, default):
@@ -175,22 +270,31 @@ def load_lines(
     path: str | Path,
     kind: SourceKind,
     source_system: SourceSystem,
+    mapping: Mapping | dict[str, str] | None = None,
+    remember: bool = False,
 ) -> SourceDocument:
     """Load a sales export or an invoice register into `sales_line`."""
     read = read_tabular(path)
+    resolved = _resolve_mapping(conn, read, kind, mapping)
+    if not resolved.is_loadable:
+        raise MappingIncomplete(resolved)
+    if remember:
+        save_mapping(conn, kind, resolved.as_dict())
+
     document = register_document(conn, read, kind)
 
-    for row in read.rows:
+    for source_row in read.rows:
+        row = resolve_row(source_row, resolved)
         raw = {
-            "invoice_no": _text(_field(row, "invoice_no")),
-            "date": _text(_field(row, "date")),
-            "customer": _text(_field(row, "customer")),
-            "sku_text": _text(_field(row, "sku_text")),
-            "quantity": _text(_field(row, "quantity")),
-            "unit": _text(_field(row, "unit")),
-            "category": _text(_field(row, "category")),
-            "state": _text(_field(row, "state")),
-            "value_inr": _text(_field(row, "value_inr")),
+            "invoice_no": _text(row["invoice_no"]),
+            "date": _text(row["date"]),
+            "customer": _text(row["customer"]),
+            "sku_text": _text(row["sku_text"]),
+            "quantity": _text(row["quantity"]),
+            "unit": _text(row["unit"]) or _assumed_unit(resolved),
+            "category": _text(row["category"]),
+            "state": _text(row["state"]),
+            "value_inr": _text(row["value_inr"]),
         }
         conn.execute(
             """
@@ -219,18 +323,30 @@ def load_lines(
     return document
 
 
-def load_production(conn: sqlite3.Connection, path: str | Path) -> SourceDocument:
+def load_production(
+    conn: sqlite3.Connection,
+    path: str | Path,
+    mapping: Mapping | dict[str, str] | None = None,
+    remember: bool = False,
+) -> SourceDocument:
     read = read_tabular(path)
+    resolved = _resolve_mapping(conn, read, SourceKind.BUILD_SHEET, mapping)
+    if not resolved.is_loadable:
+        raise MappingIncomplete(resolved)
+    if remember:
+        save_mapping(conn, SourceKind.BUILD_SHEET, resolved.as_dict())
+
     document = register_document(conn, read, SourceKind.BUILD_SHEET)
 
-    for row in read.rows:
+    for source_row in read.rows:
+        row = resolve_row(source_row, resolved)
         raw = {
-            "date": _text(_field(row, "date")),
-            "sku_text": _text(_field(row, "sku_text")),
-            "quantity": _text(_field(row, "quantity")),
-            "unit": _text(_field(row, "unit")),
-            "category": _text(_field(row, "category")),
-            "weighed_total_kg": _text(_field(row, "weighed_total_kg")),
+            "date": _text(row["date"]),
+            "sku_text": _text(row["sku_text"]),
+            "quantity": _text(row["quantity"]),
+            "unit": _text(row["unit"]) or _assumed_unit(resolved),
+            "category": _text(row["category"]),
+            "weighed_total_kg": _text(row["weighed_total_kg"]),
         }
         conn.execute(
             """
@@ -252,6 +368,28 @@ def load_production(conn: sqlite3.Connection, path: str | Path) -> SourceDocumen
             ),
         )
     return document
+
+
+def _resolve_mapping(
+    conn: sqlite3.Connection,
+    read: FileRead,
+    kind: SourceKind,
+    mapping: Mapping | dict[str, str] | None,
+) -> Mapping:
+    headers = _headers_of(read)
+    if isinstance(mapping, Mapping):
+        return mapping
+    return detect(headers, kind, mapping or load_mapping(conn, kind))
+
+
+def _assumed_unit(mapping: Mapping) -> str | None:
+    """When a file has no unit column at all, pieces is the assumption.
+
+    Returning None instead would make every line fail R2_UNKNOWN_UNIT, which
+    is not what a file without a unit column means. The import screen states
+    this assumption, so it is visible rather than buried here.
+    """
+    return None if mapping.header_for("unit") else "PCS"
 
 
 # --- Database to frame -----------------------------------------------------

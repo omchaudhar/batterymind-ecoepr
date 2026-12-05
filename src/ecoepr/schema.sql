@@ -152,9 +152,34 @@ CREATE TABLE IF NOT EXISTS exception (
     status          TEXT    NOT NULL DEFAULT 'OPEN'
         CHECK (status IN ('OPEN','RESOLVED','ACCEPTED')),
     resolution_note TEXT,
+    -- Stable identity across runs, so a resolution survives a re-import.
+    fingerprint     TEXT,
     -- R8 ordering, persisted so the list a user saw is the list the audit pack
     -- shows.
     rank_index      INTEGER NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_exception_run ON exception(run_id, rank_index);
+
+-- Phase 2: a confirmed header mapping, remembered per source kind.
+-- A producer's export has the column names its ERP happens to use, and they
+-- do not change between quarters. Asking once and remembering is the whole
+-- difference between "import took twenty minutes" and "import took one
+-- click" - and an interviewee said a tool that makes his staff re-key will
+-- die in a month.
+CREATE TABLE IF NOT EXISTS column_mapping (
+    mapping_id      INTEGER PRIMARY KEY,
+    kind            TEXT    NOT NULL,
+    canonical_field TEXT    NOT NULL,
+    header          TEXT    NOT NULL,
+    confirmed_on    DATE,
+    UNIQUE (kind, canonical_field)
+);
+
+-- Added in phase 2: lets a resolution survive a re-import.
+-- A re-run creates new exception rows, so without a stable identity every
+-- "resolved, here is why" note a user wrote would be lost the moment they
+-- fixed one file and imported again. The fingerprint is a hash of the rule
+-- code plus whatever identifies the thing it is about (SKU, invoice, unit),
+-- so persist.py can copy the status and note forward.
+CREATE INDEX IF NOT EXISTS idx_exception_fingerprint ON exception(fingerprint);

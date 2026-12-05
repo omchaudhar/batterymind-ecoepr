@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}EcoEPR{% endblock %}
+{% block body %}
+<h1>No figure yet</h1>
+<p class="sub">Import the files you already keep, then reconcile a quarter.</p>
+
+{% if documents %}
+<div class="panel">
+  <h3 style="margin-top:0">{{ documents|length }} document(s) loaded</h3>
+  {% if periods %}
+  <form method="post" action="/reconcile" class="inline-form">
+    <div style="min-width:200px">
+      <label for="period">Period to reconcile</label>
+      <select name="period" id="period">
+        {% for p in periods %}
+        <option value="{{ p.period }}">{{ p.label }} — {{ p.line_count }} lines</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="max-width:140px">
+      <label for="threshold">R5 variance threshold</label>
+      <input type="text" name="threshold" id="threshold" value="0.02">
+    </div>
+    <button class="primary" type="submit">Reconcile</button>
+  </form>
+  {% else %}
+  <p class="muted">No line has a readable date yet, so there is no period to
+  reconcile. Check the date column mapping on the import screen.</p>
+  {% endif %}
+</div>
+{% else %}
+<div class="panel">
+  <p>Three files, all of which a producer already has:</p>
+  <ul>
+    <li>a <strong>sales export</strong> — what was placed on the market</li>
+    <li>an <strong>invoice register</strong> — the cross-check against it</li>
+    <li>a <strong>build sheet</strong> — what was produced, and anything weighed</li>
+  </ul>
+  <p class="muted">Plus a product list, to seed the battery master.</p>
+  <p style="margin-top:16px">
+    <a class="btn primary" href="/import">Import files</a>
+    {% if demo_available %}
+    <span style="margin-left:8px"></span>
+    {% endif %}
+  </p>
+</div>
+{% if demo_available %}
+<div class="panel">
+  <h3 style="margin-top:0">Or see it working first</h3>
+  <p class="muted">A generated quarter for a fictional pack maker, with faults
+  deliberately injected — the same fixture the engine's tests run against.</p>
+  <form method="post" action="/import/demo">
+    <button type="submit">Load the demo quarter</button>
+  </form>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

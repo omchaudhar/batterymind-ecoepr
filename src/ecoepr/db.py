@@ -55,7 +55,33 @@ def connect(path: str | Path = ":memory:") -> sqlite3.Connection:
 
 
 def migrate(conn: sqlite3.Connection) -> None:
+    _add_missing_columns(conn)
     conn.executescript(_SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+#: Columns added after a release, as (table, column, DDL). `CREATE TABLE IF NOT
+#: EXISTS` will not add a column to a table that already exists, so a database
+#: made by an earlier version needs them applied before the schema script runs
+#: - otherwise an index over a column that is not there yet fails the whole
+#: migration.
+_LATER_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("exception", "fingerprint", "TEXT"),
+)
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    for table, column, ddl in _LATER_COLUMNS:
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table,),
+        ).fetchone()
+        if not exists:
+            continue  # a fresh database; the schema script creates it complete
+        columns = {
+            row["name"] for row in conn.execute(f"PRAGMA table_info({table})")
+        }
+        if column not in columns:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
 class transaction:

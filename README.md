@@ -41,7 +41,17 @@ uv sync
 uv run pytest
 ```
 
-Generate a quarter and reconcile it:
+Run the application. It binds to 127.0.0.1 and opens nothing else:
+
+```bash
+uv run python -m ecoepr.web.app
+```
+
+Then open http://127.0.0.1:8371 and use **Load the demo quarter** to see it
+working before importing anything real. Data lives in `~/.ecoepr` unless
+`ECOEPR_DATA` says otherwise.
+
+Generate a quarter and reconcile it headless:
 
 ```bash
 uv run python tools/make_fixture.py --quarter 2026Q2 --seed 42 --faults all --out /tmp/fx
@@ -59,6 +69,18 @@ uv run python tools/make_fixture.py --quarter 2026Q2 --seed 42 --faults none --o
 
 `fixtures/golden_2026Q2/` holds one committed generated quarter with every
 fault enabled, including its `ground_truth.json`.
+
+## The seven screens
+
+| Screen | Path | What it is for |
+|---|---|---|
+| Import | `/import` | Drop a file, confirm which column is which, see the content hash. The mapping is remembered per source kind. |
+| Battery master | `/master` | SKU to chemistry, category and weight, with the problems counted. "Weighed" is one click because it clears both an estimate and a stale date. |
+| Resolve | `/resolve` | Unknown product codes, commonest first, keyboard-driven. Confirming writes an alias. |
+| Reconciliation | `/` | The figure per category with its confidence. Every tile links to its working. |
+| Exceptions | `/run/{id}/exceptions` | Ranked by severity then mass at risk. Resolve or accept, with a note that survives a re-import. |
+| Audit pack | `/run/{id}/audit` | Self-contained HTML, plus a `.zip` of CSVs. |
+| Calendar | `/calendar` | Which run is attached to each period. **The dates are unverified placeholders.** |
 
 ## The rules
 
@@ -121,6 +143,24 @@ wrong.
 invoice line in the sales export and the invoice register is the cross-check R5
 depends on, not a duplicate.
 
+**Telemetry is disabled by hand.** FastAPI 0.165 ships OpenTelemetry
+instrumentation on by default. No exporter is installed and `auto_configure` is
+off, so nothing can leave today — but this product's one promise must not rest
+on a default or on a dependency staying absent, so every channel is switched
+off explicitly in `web/app.py` and `tests/test_local_first.py` fails if that
+changes.
+
+**A resolution survives a re-import.** Each exception carries a fingerprint of
+its rule code plus whatever identifies the thing it is about, so fixing one
+file and re-importing does not wipe the notes a user wrote. Nobody writes a
+second note after losing the first.
+
+**The calendar's dates are placeholders and say so.** A quarterly return is
+assumed due 30 days after the quarter ends and the annual return on 30 June;
+neither is confirmed against the Rules or a CPCB notice, and every row is
+marked unverified. A compliance tool showing a confident wrong date is worse
+than one showing none, because the user stops checking.
+
 ## Layout
 
 ```
@@ -131,8 +171,12 @@ src/ecoepr/
   models.py       dataclasses mirroring the tables
   schema.sql      SQLite DDL
   db.py           connection, migration, Decimal/date adapters
-  ingest/         all I/O: readers (with sha256), loaders, fixture loading
-  engine/         the rules, the registry, the orchestrator
+  ingest/         all I/O: readers (with sha256), column mapping, loaders
+  engine/         the rules, the registry, the orchestrator, persistence
+  repo.py         battery master and alias maintenance
+  filing_calendar.py  deadlines (unverified) with a countdown
+  auditpack.py    self-contained HTML + zip, no headless browser
+  web/            FastAPI app, templates, one stylesheet
 tools/
   make_fixture.py synthetic producer generator
 tests/
@@ -179,3 +223,7 @@ Carried from PRD section 12, none of them blocking this phase:
 - **Portal field mapping.** Confirm the R4 categories against the CPCB Guidance
   Manual for Producers before the audit pack ships. The four categories are
   taken as given here.
+- **Filing deadlines.** Confirm the quarterly and annual due dates against the
+  Rules, then set `verified = True` in `filing_calendar.py`.
+- **A real producer.** Acceptance criterion 6 cannot be ticked from inside the
+  repo.

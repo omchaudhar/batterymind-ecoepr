@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Calendar — EcoEPR{% endblock %}
+{% block body %}
+<h1>Filing calendar</h1>
+<p class="sub">Which run is attached to each period, and how long is left.</p>
+
+<div class="notice bad">
+  <strong>These dates are not confirmed.</strong>
+  They are derived placeholders — a quarterly return assumed due 30 days after
+  the quarter ends, the annual return assumed 30 June — and we have
+  <em>not</em> checked them against the Battery Waste Management Rules or a
+  CPCB notice. Confirm them before relying on any of them. A compliance tool
+  showing a confident wrong date is worse than one showing none, because you
+  stop checking.
+</div>
+
+<div class="panel tight">
+<table>
+  <thead><tr><th>Period</th><th>Return</th><th>Covers</th><th>Due</th>
+  <th class="num">Days left</th><th>Status</th><th>Run</th></tr></thead>
+  <tbody>
+  {% for d in deadlines %}
+  <tr>
+    <td><strong>{{ d.period }}</strong></td>
+    <td>{{ d.label }}</td>
+    <td class="faint">{{ d.period_start|date }} – {{ d.period_end|date }}</td>
+    <td>{{ d.due_on|date }}{% if not d.verified %}
+      <br><span class="faint" style="font-size:11px">unverified</span>{% endif %}</td>
+    <td class="num">{% if d.status == 'filed' %}—{% else %}{{ d.days_left }}{% endif %}</td>
+    <td><span class="tag {{ d.status }}">{{ d.status }}</span></td>
+    <td>{% if d.run_id %}<a href="/run/{{ d.run_id }}">run {{ d.run_id }}</a>
+        {% if d.run_status %}<br><span class="tag {{ d.run_status.value }}">{{ d.run_status.value }}</span>{% endif %}
+        {% else %}<span class="faint">none</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<p class="sub">A period counts as filed once its run is marked final on the
+reconciliation screen, which is blocked while any blocker is still open.</p>
+{% endblock %}

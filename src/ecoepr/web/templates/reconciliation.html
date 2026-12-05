@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}{{ run.financial_year }}Q{{ run.quarter }} — EcoEPR{% endblock %}
+{% block body %}
+
+<h1>Kilograms placed on market</h1>
+<p class="sub">
+  Q{{ run.quarter }} FY{{ run.financial_year }}-{{ '%02d' % ((run.financial_year + 1) % 100) }}
+  · {{ run.period_start|date }} to {{ run.period_end|date }}
+  · run {{ run.run_id }}
+  · <span class="tag {{ run.status.value }}">{{ run.status.value }}</span>
+</p>
+
+{% set open_blockers = blockers | selectattr('status.value', 'equalto', 'OPEN') | list %}
+{% if open_blockers %}
+<div class="notice bad">
+  <strong>Not ready to file.</strong>
+  {{ open_blockers|length }} blocking exception(s) are open.
+  The portal cross-checks these, so the certificate button will not activate
+  until they are cleared.
+  <a href="/run/{{ run.run_id }}/exceptions?show=blockers">See them →</a>
+</div>
+{% else %}
+<div class="notice good">
+  <strong>No open blockers.</strong>
+  Every figure below is computable and traceable.
+  <a href="/run/{{ run.run_id }}/audit">Open the audit pack →</a>
+</div>
+{% endif %}
+
+<div class="figures">
+  {% for c in categories %}
+  <a class="figure" href="/run/{{ run.run_id }}/category/{{ c.bwmr_category.value }}">
+    <div class="label">{{ c.bwmr_category.value }}</div>
+    <div class="value">{{ c.total_mass_kg|kg }} <small>kg</small></div>
+    <div class="foot">
+      <span>{{ c.unit_count|qty }} units ·
+        <span class="tag {{ c.confidence.value }}">{{ c.confidence.value }}</span></span>
+      <span class="drill">working →</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+
+{% if categories %}
+<p class="sub total" style="margin-top:14px">
+  Total across categories <strong>{{ total|kg }} kg</strong>.
+  Confidence is set by the worst contributing weight in each category, never an
+  average — one estimated weight marks the whole category.
+</p>
+{% else %}
+<div class="panel"><p class="muted">Nothing was computable for this period.
+Check the exceptions, then the battery master.</p></div>
+{% endif %}
+
+<div class="row">
+  <div>
+    <h2>Biggest problems first</h2>
+    {% if exceptions %}
+    <div class="panel tight">
+      <table>
+        <thead><tr><th>Rule</th><th class="num">Mass at risk</th><th>Finding</th></tr></thead>
+        <tbody>
+        {% for e in exceptions %}
+        <tr>
+          <td><span class="tag {{ e.severity.value }}">{{ e.severity.value }}</span><br>
+              <span class="mono faint">{{ e.rule_code }}</span></td>
+          <td class="num">{{ e.mass_at_risk_kg|kg }}{% if e.affected_refs.get('mass_at_risk_estimated') %}
+              <br><span class="faint" style="font-size:11px">estimated</span>{% endif %}</td>
+          <td class="wrap">{{ e.message }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <a class="btn small" href="/run/{{ run.run_id }}/exceptions">All {{ run.exception_count }} exceptions</a>
+    {% else %}
+    <div class="panel"><p class="muted">No exceptions were raised.</p></div>
+    {% endif %}
+  </div>
+
+  <div style="max-width:380px">
+    <h2>This run</h2>
+    <div class="panel">
+      <table>
+        <tbody>
+          <tr><td class="muted">Method</td><td class="mono">{{ run.method_version }}</td></tr>
+          <tr><td class="muted">Input digest</td><td class="mono">{{ run.input_digest[:16] }}…</td></tr>
+          <tr><td class="muted">Documents</td><td>{{ run.input_doc_ids|length }}</td></tr>
+          <tr><td class="muted">R5 threshold</td><td>{{ run.config.get('qty_variance_threshold') }}</td></tr>
+          <tr><td class="muted">Reconciled</td><td>{{ run.created_at }}</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:14px">
+        <a class="btn small" href="/run/{{ run.run_id }}/audit">Audit pack</a>
+        <a class="btn small" href="/run/{{ run.run_id }}/audit.zip">Download .zip</a>
+      </p>
+      {% if run.status.value == 'DRAFT' %}
+      <form method="post" action="/run/{{ run.run_id }}/status" style="margin-top:10px">
+        <input type="hidden" name="status" value="FINAL">
+        <button type="submit" {% if open_blockers %}disabled title="Clear the open blockers first"{% endif %}>
+          Mark this run final
+        </button>
+      </form>
+      {% endif %}
+    </div>
+
+    <h3>Battery master</h3>
+    <div class="panel">
+      {% if health.problem_count %}
+      <p class="warn-text" style="margin-top:0">{{ health.problem_count }} of
+        {{ health.total }} SKUs need attention.</p>
+      <ul class="muted" style="margin:0;padding-left:18px">
+        {% if health.no_weight %}<li>{{ health.no_weight }} with no weight</li>{% endif %}
+        {% if health.no_category %}<li>{{ health.no_category }} with no category</li>{% endif %}
+        {% if health.estimated %}<li>{{ health.estimated }} on an estimated weight</li>{% endif %}
+        {% if health.stale %}<li>{{ health.stale }} not verified in 12 months</li>{% endif %}
+      </ul>
+      <p style="margin-bottom:0"><a class="btn small" href="/master?problems=1">Fix them</a></p>
+      {% else %}
+      <p style="margin:0" class="muted">All {{ health.total }} SKUs have a
+        verified weight and a category.</p>
+      {% endif %}
+    </div>
+
+    <h3>Reconcile again</h3>
+    <div class="panel">
+      <form method="post" action="/reconcile">
+        <label for="period">Period</label>
+        <select name="period" id="period">
+          {% for p in periods %}
+          <option value="{{ p.period }}" {{ 'selected' if p.financial_year == run.financial_year and p.quarter == run.quarter }}>{{ p.label }} — {{ p.line_count }} lines</option>
+          {% endfor %}
+        </select>
+        <div style="margin-top:8px"><label for="threshold">R5 variance threshold</label>
+        <input type="text" name="threshold" id="threshold" value="{{ run.config.get('qty_variance_threshold', '0.02') }}"></div>
+        <button class="primary" type="submit" style="margin-top:10px">Reconcile</button>
+      </form>
+    </div>
+
+    {% if runs|length > 1 %}
+    <h3>Earlier runs</h3>
+    <div class="panel tight">
+      <table>
+        <tbody>
+        {% for r in runs %}
+        <tr>
+          <td><a href="/run/{{ r.run_id }}">Run {{ r.run_id }}</a>
+            {% if r.run_id == run.run_id %}<span class="faint">current</span>{% endif %}</td>
+          <td>Q{{ r.quarter }} {{ r.financial_year }}</td>
+          <td class="num">{{ r.total_mass_kg|kg }}</td>
+          <td>{% if r.open_blockers %}<span class="tag BLOCKER">{{ r.open_blockers }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

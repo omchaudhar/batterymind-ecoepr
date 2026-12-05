@@ -270,3 +270,32 @@ def test_blocking_exceptions_point_at_specific_lines(all_faults):
         assert refs.get("line_keys") or refs.get("duplicate_line_keys"), (
             f"{exc.rule_code} gives the user nothing to open"
         )
+
+
+def test_the_fixture_itself_is_byte_reproducible(tmp_path):
+    """The generator claims the same seed gives the same bytes, and the audit
+    trail rests on a file's content hash - so this has to be true, not nearly
+    true. An XLSX is a zip full of timestamps, which made it quietly false
+    until the timestamps were pinned.
+    """
+    import hashlib
+    import time
+
+    import make_fixture
+
+    first = tmp_path / "one"
+    second = tmp_path / "two"
+    make_fixture.write(make_fixture.generate("2026Q2", 123, ["alias"]), first)
+    time.sleep(1.1)  # straddle a second boundary, where this used to break
+    make_fixture.write(make_fixture.generate("2026Q2", 123, ["alias"]), second)
+
+    for name in (
+        "battery_master.csv",
+        "sales_export.csv",
+        "invoice_register.csv",
+        "build_sheet.xlsx",
+        "ground_truth.json",
+    ):
+        digest_a = hashlib.sha256((first / name).read_bytes()).hexdigest()
+        digest_b = hashlib.sha256((second / name).read_bytes()).hexdigest()
+        assert digest_a == digest_b, f"{name} is not byte-reproducible"

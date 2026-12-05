@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Exceptions — EcoEPR{% endblock %}
+{% block body %}
+<h1>Exceptions</h1>
+<p class="sub">
+  Run {{ run.run_id }} · Q{{ run.quarter }} {{ run.financial_year }} ·
+  ranked by severity, then by the mass each one puts at risk — biggest problem
+  first, never alphabetical.
+</p>
+
+<div class="filters">
+  <a href="/run/{{ run.run_id }}/exceptions?show=all" class="{{ 'on' if show == 'all' }}">All {{ counts.all }}</a>
+  <a href="/run/{{ run.run_id }}/exceptions?show=open" class="{{ 'on' if show == 'open' }}">Open {{ counts.open }}</a>
+  <a href="/run/{{ run.run_id }}/exceptions?show=blockers" class="{{ 'on' if show == 'blockers' }}">Blockers {{ counts.blockers }}</a>
+</div>
+
+{% if not exceptions %}
+<div class="panel"><p class="muted" style="margin:0">Nothing to show.</p></div>
+{% endif %}
+
+{% for e in exceptions %}
+{% set spec = RULES.get(e.rule_code) %}
+<div class="panel">
+  <div class="queue-head" style="margin-bottom:6px">
+    <div>
+      <span class="tag {{ e.severity.value }}">{{ e.severity.value }}</span>
+      <span class="tag {{ e.status.value }}">{{ e.status.value }}</span>
+      <span class="mono faint" style="margin-left:6px">{{ e.rule_code }}</span>
+      {% if spec and spec.added %}<span class="faint" style="font-size:11px">(not in the PRD)</span>{% endif %}
+    </div>
+    <div class="total">
+      <strong>{{ e.mass_at_risk_kg|kg }} kg</strong> at risk
+      {% if e.affected_refs.get('mass_at_risk_estimated') %}
+      <span class="faint" style="font-size:11px">· estimated, the weight is unknown</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <p style="margin:6px 0">{{ e.message }}</p>
+
+  {% if spec %}<p class="muted" style="font-size:13px">{{ spec.description }}</p>{% endif %}
+  {% if e.suggested_fix %}
+  <p style="font-size:13px"><strong>What to do:</strong> {{ e.suggested_fix }}</p>
+  {% endif %}
+
+  {% if e.affected_refs.get('candidates') %}
+  <p style="font-size:13px"><strong>Closest matches:</strong>
+    {% for c in e.affected_refs['candidates'] %}
+    <span class="mono">{{ c.sku_code }}</span> ({{ c.score }}){% if not loop.last %}, {% endif %}
+    {% endfor %}
+    · <a href="/resolve">resolve queue →</a>
+  </p>
+  {% endif %}
+
+  {% if e.affected_refs.get('totals_by_source') %}
+  <p style="font-size:13px"><strong>Quantities:</strong>
+    {% for k, v in e.affected_refs['totals_by_source'].items() %}
+    {{ k }} {{ v }}{% if not loop.last %} · {% endif %}
+    {% endfor %}
+  </p>
+  {% endif %}
+
+  {% if e.affected_refs.get('line_keys') %}
+  <details class="deriv">
+    <summary>{{ e.affected_refs.get('line_count', 0) }} affected line(s)</summary>
+    <p style="font-size:12px;line-height:2">
+      {% for key in e.affected_refs['line_keys'] %}
+      <a class="mono" href="/line/{{ key }}">{{ key }}</a>
+      {% endfor %}
+      {% if e.affected_refs.get('line_keys_truncated') %}<span class="faint">…</span>{% endif %}
+    </p>
+  </details>
+  {% endif %}
+
+  {% if e.resolution_note %}
+  <div class="notice" style="margin:10px 0 0"><strong>Note:</strong> {{ e.resolution_note }}</div>
+  {% endif %}
+
+  <form method="post" action="/exception/{{ e.exception_id }}/status" class="inline-form"
+        style="margin-top:12px;border-top:1px solid var(--line-soft);padding-top:12px">
+    <input type="hidden" name="run_id" value="{{ run.run_id }}">
+    <div style="flex:1;min-width:220px">
+      <label for="note-{{ e.exception_id }}">Why</label>
+      <input type="text" id="note-{{ e.exception_id }}" name="note"
+             value="{{ e.resolution_note or '' }}"
+             placeholder="What you did, or why you are filing anyway">
+    </div>
+    <button type="submit" name="status" value="RESOLVED">Resolved</button>
+    <button type="submit" name="status" value="ACCEPTED">Accept anyway</button>
+    {% if e.status.value != 'OPEN' %}
+    <button type="submit" name="status" value="OPEN" class="link">Reopen</button>
+    {% endif %}
+  </form>
+</div>
+{% endfor %}
+
+{% if exceptions %}
+<p class="sub">Accepting is not resolving. An accepted exception is filed with
+its reason recorded, and the audit pack shows it — a challenge will ask about
+those first. Resolutions survive a re-import: fix a file, load it again, and
+the note stays with the finding.</p>
+{% endif %}
+{% endblock %}

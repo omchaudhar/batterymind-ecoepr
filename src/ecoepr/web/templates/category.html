@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ result.bwmr_category.value }} working — EcoEPR{% endblock %}
+{% block body %}
+<p class="sub"><a href="/run/{{ run.run_id }}">← Reconciliation</a></p>
+<h1>{{ result.bwmr_category.value }} · {{ result.total_mass_kg|kg }} kg</h1>
+<p class="sub">
+  {{ result.unit_count|qty }} units ·
+  <span class="tag {{ result.confidence.value }}">{{ result.confidence.value }} confidence</span>
+  · {{ lines|length }} contributing line(s) · run {{ run.run_id }}
+</p>
+
+<div class="notice">
+  <strong>How this number was made.</strong> {{ method }}.
+  The authoritative source is <span class="mono">{{ mass_source }}</span>:
+  the obligation attaches to what was placed on the market, so production and
+  the invoice register are cross-checks, never addends.
+</div>
+
+<h2>By SKU</h2>
+<div class="panel tight">
+<table>
+  <thead><tr><th>SKU</th><th class="num">Pieces</th><th class="num">Pack weight</th>
+  <th>Weight basis</th><th class="num">Lines</th><th class="num">Mass (kg)</th></tr></thead>
+  <tbody>
+  {% for s in by_sku %}
+  <tr>
+    <td class="mono">{{ s.sku_code }}</td>
+    <td class="num">{{ s.pieces|qty }}</td>
+    <td class="num">{{ s.pack_weight_kg or '—' }}</td>
+    <td><span class="tag {{ s.weight_source }}">{{ s.weight_source }}</span></td>
+    <td class="num">{{ s.line_count }}</td>
+    <td class="num">{{ s.mass_kg|kg }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th>Total</th><th class="num">{{ result.unit_count|qty }}</th>
+  <th></th><th></th><th class="num">{{ lines|length }}</th>
+  <th class="num">{{ result.total_mass_kg|kg }}</th></tr></tfoot>
+</table>
+</div>
+
+<h2>Every line</h2>
+<p class="sub">Each row links to the source line and the file it came from.</p>
+<div class="panel tight">
+<table>
+  <thead><tr><th>Line</th><th>Date</th><th>Invoice</th><th>SKU</th>
+  <th class="num">Pieces</th><th class="num">× kg</th><th>Basis</th>
+  <th class="num">Mass (kg)</th></tr></thead>
+  <tbody>
+  {% for l in lines %}
+  <tr>
+    <td><a class="mono" href="/line/{{ l.line_key }}">{{ l.line_key }}</a></td>
+    <td>{{ l.date or '—' }}</td>
+    <td>{{ l.invoice_no or '—' }}</td>
+    <td class="mono">{{ l.sku_code }}{% if l.sku_text != l.sku_code %}
+      <br><span class="faint" style="font-size:11px">written “{{ l.sku_text }}”</span>{% endif %}</td>
+    <td class="num">{{ l.pieces or '—' }}</td>
+    <td class="num">{{ l.pack_weight_kg or '—' }}</td>
+    <td><span class="tag {{ l.weight_source }}">{{ l.weight_source }}</span>{% if l.weight_is_stale %}
+      <span class="tag LOW">stale</span>{% endif %}</td>
+    <td class="num">{{ l.mass_kg|kg }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

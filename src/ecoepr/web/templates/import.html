@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Import — EcoEPR{% endblock %}
+{% block body %}
+<h1>Import</h1>
+<p class="sub">Read from the files you already keep. Nothing is re-keyed, and
+nothing is uploaded anywhere.</p>
+
+<div class="notice good">
+  <strong>These files stay on this machine.</strong>
+  They are copied into <span class="mono">{{ DATA_DIR }}/documents</span> and
+  hashed, so the audit pack can prove which bytes produced a filed figure.
+</div>
+
+{% if error %}
+<div class="notice bad"><strong>Could not load that file.</strong> {{ error }}</div>
+{% endif %}
+
+<div class="row">
+<div>
+<h2>Add a file</h2>
+<div class="panel">
+  <form method="post" action="/import/upload" enctype="multipart/form-data">
+    <div class="grid-form">
+      <div>
+        <label for="kind">What is this file?</label>
+        <select name="kind" id="kind">
+          <option value="SALES_EXPORT">Sales export — what was sold</option>
+          <option value="INVOICE">Invoice register — the cross-check</option>
+          <option value="BUILD_SHEET">Build sheet — what was produced</option>
+          <option value="DATASHEET">Product list — seeds the battery master</option>
+        </select>
+      </div>
+      <div>
+        <label for="file">CSV or XLSX</label>
+        <input type="file" name="file" id="file" accept=".csv,.xlsx,.xlsm" required>
+      </div>
+    </div>
+    <button class="primary" type="submit" style="margin-top:12px">Read it</button>
+  </form>
+  <p class="muted" style="font-size:12px;margin-bottom:0">
+    You will see the columns it found and the mapping proposed, and confirm
+    before anything is loaded.
+  </p>
+</div>
+
+{% if demo_available %}
+<div class="panel">
+  <h3 style="margin-top:0">Demo quarter</h3>
+  <p class="muted" style="font-size:13px">A generated quarter for a fictional
+  pack maker, with faults injected on purpose — the fixture the engine's tests
+  run against.</p>
+  <form method="post" action="/import/demo">
+    <button type="submit">Load the demo quarter</button>
+  </form>
+</div>
+{% endif %}
+</div>
+
+<div>
+<h2>Loaded documents</h2>
+{% if documents %}
+<div class="panel tight">
+<table>
+  <thead><tr><th>File</th><th>Kind</th><th class="num">Rows</th><th>Hash</th><th></th></tr></thead>
+  <tbody>
+  {% for d in documents %}
+  <tr>
+    <td>{{ d.filename }}<br><span class="faint" style="font-size:11px">{{ d.imported_on }}</span></td>
+    <td><span class="tag {{ d.kind.value }}">{{ d.kind.value }}</span></td>
+    <td class="num">{{ d.row_count }}</td>
+    <td class="mono">{{ d.sha256[:12] }}…</td>
+    <td>
+      <form method="post" action="/import/document/{{ d.doc_id }}/delete">
+        <button type="submit" class="link danger small">Remove</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="sub">Re-importing the same bytes is a no-op: a document is identified
+by its content hash, so loading it twice cannot double-count its lines.</p>
+<a class="btn primary" href="/">Reconcile a quarter →</a>
+{% else %}
+<div class="panel"><p class="muted" style="margin:0">Nothing loaded yet.</p></div>
+{% endif %}
+</div>
+</div>
+{% endblock %}
