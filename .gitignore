@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+*.sqlite
+*.sqlite-journal
+.DS_Store
+
+# Generated fixtures, except the committed golden quarter.
+fixtures/*
+!fixtures/golden_2026Q2/

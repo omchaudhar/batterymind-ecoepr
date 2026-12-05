@@ -1,0 +1,25 @@
+[project]
+name = "ecoepr"
+version = "0.1.0"
+description = "EcoEPR - defensible EPR reconciliation for Indian battery producers. Local-first, no cloud."
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "openpyxl>=3.1",
+    "rapidfuzz>=3.9",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ecoepr"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

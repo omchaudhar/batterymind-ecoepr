@@ -1,0 +1,159 @@
+{
+  "categories": {
+    "AUTOMOTIVE": {
+      "confidence": "HIGH",
+      "total_mass_kg": "7012.500",
+      "unit_count": "561"
+    },
+    "EV": {
+      "confidence": "LOW",
+      "total_mass_kg": "223224.500",
+      "unit_count": "16296"
+    },
+    "INDUSTRIAL": {
+      "confidence": "HIGH",
+      "total_mass_kg": "8010.000",
+      "unit_count": "177"
+    },
+    "PORTABLE": {
+      "confidence": "LOW",
+      "total_mass_kg": "12257.910",
+      "unit_count": "25872"
+    }
+  },
+  "expected": {
+    "alias": {
+      "codes": {
+        "R1_UNRESOLVED_SKU": "BLOCKER"
+      },
+      "collateral": [
+        "R5_QTY_VARIANCE",
+        "R7_ORPHAN_PRODUCTION"
+      ]
+    },
+    "category_conflict": {
+      "codes": {
+        "R4_CATEGORY_CONFLICT": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "duplicate_lines": {
+      "codes": {
+        "R7_DUPLICATE_LINE": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "estimated_weight": {
+      "codes": {
+        "R3_ESTIMATED_WEIGHT": "WARNING"
+      },
+      "collateral": []
+    },
+    "no_category": {
+      "codes": {
+        "R4_NO_CATEGORY": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "no_weight": {
+      "codes": {
+        "R3_NO_WEIGHT": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "nonpositive_qty": {
+      "codes": {
+        "R7_NONPOSITIVE_QTY": "WARNING"
+      },
+      "collateral": []
+    },
+    "orphan_production": {
+      "codes": {
+        "R7_ORPHAN_PRODUCTION": "INFO"
+      },
+      "collateral": []
+    },
+    "out_of_period": {
+      "codes": {
+        "R7_OUT_OF_PERIOD": "INFO"
+      },
+      "collateral": [
+        "R5_QTY_VARIANCE"
+      ]
+    },
+    "qty_variance": {
+      "codes": {
+        "R5_QTY_VARIANCE": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "sets_units": {
+      "codes": {
+        "R2_MISSING_SET_SIZE": "BLOCKER"
+      },
+      "collateral": [
+        "R5_QTY_VARIANCE",
+        "R7_ORPHAN_PRODUCTION"
+      ]
+    },
+    "stale_weight": {
+      "codes": {
+        "R3_STALE_WEIGHT": "WARNING"
+      },
+      "collateral": []
+    },
+    "unknown_unit": {
+      "codes": {
+        "R2_UNKNOWN_UNIT": "BLOCKER"
+      },
+      "collateral": [
+        "R5_QTY_VARIANCE"
+      ]
+    },
+    "unreadable_date": {
+      "codes": {
+        "R7_UNREADABLE_DATE": "BLOCKER"
+      },
+      "collateral": [
+        "R5_QTY_VARIANCE"
+      ]
+    },
+    "unreadable_qty": {
+      "codes": {
+        "R2_UNREADABLE_QTY": "BLOCKER"
+      },
+      "collateral": [
+        "R5_QTY_VARIANCE"
+      ]
+    }
+  },
+  "faults_enabled": [
+    "alias",
+    "category_conflict",
+    "datasheet_weight",
+    "duplicate_lines",
+    "estimated_weight",
+    "no_category",
+    "no_weight",
+    "nonpositive_qty",
+    "orphan_production",
+    "out_of_period",
+    "qty_variance",
+    "sets_units",
+    "stale_weight",
+    "unknown_unit",
+    "unreadable_date",
+    "unreadable_qty"
+  ],
+  "mass_source": "SALES",
+  "notes": [
+    "Ground truth is computed by construction, never by running the engine.",
+    "Duplicated lines are counted in the figure; the BLOCKER reports them.",
+    "A clean fixture must produce zero BLOCKERs and HIGH confidence."
+  ],
+  "period": "2026Q2",
+  "period_end": "2026-09-30",
+  "period_start": "2026-07-01",
+  "producer": "Samarth Energy Systems Private Limited",
+  "seed": 42
+}

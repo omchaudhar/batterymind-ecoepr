@@ -1,0 +1,181 @@
+# EcoEPR
+
+Defensible EPR reconciliation for Indian battery producers. Local-first: nothing
+in this package opens a network socket, and the database is a single SQLite file
+in a folder you choose.
+
+**The job:** produce one defensible kilograms-placed-on-market figure per
+battery category per quarter, where every part of that figure traces to the
+document it came from, and where anything that would cause a portal rejection
+surfaces before filing.
+
+See [PRD.md](PRD.md) for the product requirements and the customer evidence
+behind each decision.
+
+## Status
+
+**Phase 0 and Phase 1 complete.** The synthetic producer generator, the SQLite
+schema, the rules R1–R8 and the test harness are done and green. There is no
+API and no UI yet.
+
+| Phase | What | State |
+|---|---|---|
+| 0 | Fixture generator, schema, harness | done |
+| 1 | Rules R1–R8, headless engine | done |
+| 2 | Real ingest, battery master CRUD, alias persistence | partial — readers, hashing and alias writes exist; no column mapping or CRUD |
+| 3 | The seven screens | not started |
+| 4 | Audit pack and filing calendar | not started |
+| 5 | Tally adapter | not started (needs one real export first) |
+
+Phase 1 is done when "running the engine on the fixture reproduces the known
+mass per category and finds every injected fault, with no false blockers." Both
+halves are asserted in `tests/test_engine_acceptance.py`.
+
+## Quick start
+
+```bash
+uv sync
+```
+
+```bash
+uv run pytest
+```
+
+Generate a quarter and reconcile it:
+
+```bash
+uv run python tools/make_fixture.py --quarter 2026Q2 --seed 42 --faults all --out /tmp/fx
+```
+
+```bash
+uv run python -m ecoepr.engine.run --input /tmp/fx --period 2026Q2
+```
+
+A clean quarter, which must come out with zero exceptions and HIGH confidence:
+
+```bash
+uv run python tools/make_fixture.py --quarter 2026Q2 --seed 42 --faults none --out /tmp/clean && uv run python -m ecoepr.engine.run --input /tmp/clean --period 2026Q2
+```
+
+`fixtures/golden_2026Q2/` holds one committed generated quarter with every
+fault enabled, including its `ground_truth.json`.
+
+## The rules
+
+Each rule is a pure function in its own module, returning a frame plus the
+exceptions it found. No rule performs I/O. The pipeline order is asserted by
+`require_columns` in each rule:
+
+```
+r7_dates → R1 → R2 → R3 → R4 → R5 → R6 → r7_integrity → R8
+```
+
+| Rule | Concern | Codes |
+|---|---|---|
+| R1 | SKU resolution: exact → alias → normalised → fuzzy | `R1_UNRESOLVED_SKU` |
+| R2 | Unit normalisation to pieces, with a KG bypass | `R2_UNKNOWN_UNIT`, `R2_MISSING_SET_SIZE`, `R2_UNREADABLE_QTY` |
+| R3 | Weight resolution by source precedence | `R3_NO_WEIGHT`, `R3_ESTIMATED_WEIGHT`, `R3_STALE_WEIGHT` |
+| R4 | BWMR category assignment | `R4_NO_CATEGORY`, `R4_CATEGORY_CONFLICT` |
+| R5 | Quantity reconciliation across three sources | `R5_QTY_VARIANCE` |
+| R6 | Mass computation and confidence | — |
+| R7 | Integrity: dates, duplicates, orphans | `R7_DUPLICATE_LINE`, `R7_NONPOSITIVE_QTY`, `R7_OUT_OF_PERIOD`, `R7_ORPHAN_PRODUCTION`, `R7_UNREADABLE_DATE` |
+| R8 | Ranking: severity, then mass at risk | — |
+
+Every code is registered once in `src/ecoepr/engine/registry.py` with its
+severity, description and suggested fix, because the PRD requires the code to
+be lookup-able from the UI. Three codes there are marked `added=True` — they are
+not in the PRD, and cover failures its rule text implies but does not name.
+
+## Decisions worth knowing before you change anything
+
+**Mass is `Decimal`, never `float`.** A 2% variance threshold on a tonnage
+figure must not be decided by binary float noise, and a producer who cannot
+reproduce last quarter's number to the gram has no audit trail. See
+`src/ecoepr/quantities.py`.
+
+**Fuzzy matches are proposed, never applied.** R1 resolves deterministically or
+blocks with ranked candidates. Only user confirmation writes a `SkuAlias`. Two
+interviewees independently named the same pack sold under two product codes as a
+recurring problem, which is exactly where a confident automatic match moves mass
+between categories unnoticed.
+
+**Staleness is measured against the period end, not today.** Re-running an old
+quarter must reproduce the exceptions it had at filing time, or the audit trail
+is worthless.
+
+**Thresholds are config and travel with the run.** The 2% in R5 is the PRD's own
+guess, to be set with the first pilot producer. It lives in
+`ReconciliationConfig` and is stored on `ReconciliationRun`, so changing it
+cannot make last quarter's filing irreproducible.
+
+**Confidence is the worst contributing weight, not an average.** One estimated
+weight makes its category LOW. Averaging is how a single stale datasheet
+disappears into a category and gets filed.
+
+**Rows are annotated, never dropped.** A line R1 could not resolve stays in the
+frame with a null `sku_id` so later rules can still count the mass it puts at
+risk. Dropping bad rows would make the headline figure look cleaner and be
+wrong.
+
+**Duplicates are sought within a source, never across sources.** The same
+invoice line in the sales export and the invoice register is the cross-check R5
+depends on, not a duplicate.
+
+## Layout
+
+```
+src/ecoepr/
+  quantities.py   Decimal helpers, unit conversion, the KG bypass
+  dates.py        strict parsing; Indian FY and quarter arithmetic
+  enums.py        controlled vocabularies and the three orderings
+  models.py       dataclasses mirroring the tables
+  schema.sql      SQLite DDL
+  db.py           connection, migration, Decimal/date adapters
+  ingest/         all I/O: readers (with sha256), loaders, fixture loading
+  engine/         the rules, the registry, the orchestrator
+tools/
+  make_fixture.py synthetic producer generator
+tests/
+  builders.py              unit-test builders for one rule at a time
+  conftest.py              full-path harness: files → SQLite → engine
+  test_engine_acceptance.py the PRD's phase-1 done criteria
+```
+
+## The fixture generator
+
+`ground_truth.json` is computed **by construction**, not by running the engine:
+as each sales line is emitted the generator already knows whether it will
+contribute mass, how much, and on what weight evidence. A ground truth derived
+from the engine would only prove the engine agrees with itself. The confidence
+calculation is deliberately reimplemented in the generator rather than imported,
+for the same reason.
+
+Seven faults come from the PRD; nine more exist so that every registered rule
+code can be triggered, which
+`test_every_registered_rule_code_is_exercised` enforces. Each fault records the
+`collateral` codes it legitimately also causes, so a test can enable one fault
+and assert no *unrelated* blocker fires.
+
+```bash
+uv run python tools/make_fixture.py --faults prd --quarter 2026Q2 --seed 1 --out /tmp/prd-only
+```
+
+`--faults` takes `all`, `prd`, `none`, or a comma-separated list.
+
+## Not in this repo, on purpose
+
+Submitting to the CPCB portal (no public API, and the credentials are the
+producer's), custody tracking, residual health scoring, a material marketplace,
+a mobile app, multi-tenant SaaS, billing, and anything requiring a dealer or
+collector to take an action.
+
+## Open questions
+
+Carried from PRD section 12, none of them blocking this phase:
+
+- **Price.** Nobody named a figure across sixteen interviews. Biggest gap.
+- **Variance threshold.** The 2% default is a guess; set it with the first pilot.
+- **Tally export shape.** Needs one real export before the adapter is written.
+- **Portal field mapping.** Confirm the R4 categories against the CPCB Guidance
+  Manual for Producers before the audit pack ships. The four categories are
+  taken as given here.
