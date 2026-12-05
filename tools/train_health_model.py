@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ecoepr.health.features import FEATURE_NAMES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CSV = ROOT / "data" / "health" / "nasa_cycles.csv"
+DEFAULT_CSV = ROOT / "data" / "health" / "cycles.csv"
 DEFAULT_OUT = ROOT / "src" / "ecoepr" / "health" / "soh_model.json"
 DEFAULT_CARD = ROOT / "data" / "health" / "MODEL_CARD.md"
 
@@ -211,7 +211,31 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  (+cycle index)     leave-one-cell-out MAE {with_age['mae_pp']:.2f} pp"
           "   <- not used: a returned pack has no known history")
 
-    lodo = leave_one_dataset_out(frame, columns, "gradient_boosting")
+    # Choose on the transfer test where there is one, not on leave-one-cell-out.
+    #
+    # Selecting on cell-wise error picks the model that fails worst in the
+    # field: on this corpus the ridge model wins cell-wise (1.94 pp) and then
+    # misses by 199 pp on a chemistry it never saw, because a linear fit
+    # extrapolates without bound and the two corpora sit on a 3x different
+    # capacity scale. Trees saturate at their leaf values and degrade
+    # gracefully instead. Deployment is always the held-out-dataset case, so
+    # that is what selection must optimise.
+    lodo_by_kind = {
+        kind: leave_one_dataset_out(frame, columns, kind) for kind in results
+    }
+    if any(v is not None for v in lodo_by_kind.values()):
+        chosen = min(results, key=lambda k: lodo_by_kind[k]["mae_pp"])
+        selection = "leave-one-dataset-out"
+    else:
+        chosen = min(results, key=lambda k: results[k]["loco"]["mae_pp"])
+        selection = "leave-one-cell-out"
+
+    for kind, value in sorted(lodo_by_kind.items()):
+        if value:
+            print(f"  {kind:<18} leave-one-DATASET-out MAE {value['mae_pp']:>7.2f} pp"
+                  f"  R2 {value['r2']:>9.3f}")
+
+    lodo = lodo_by_kind.get(chosen)
     if lodo:
         print("\n  leave-one-DATASET-out (the honest transfer test):")
         for name, stats in sorted(lodo["per_dataset"].items()):
@@ -220,8 +244,7 @@ def main(argv: list[str] | None = None) -> int:
                   f"trained on {', '.join(stats['trained_on'])})")
         print(f"    overall                MAE {lodo['mae_pp']:.2f} pp")
 
-    chosen = min(results, key=lambda k: results[k]["loco"]["mae_pp"])
-    print(f"\n  chosen: {chosen}")
+    print(f"\n  chosen: {chosen}  (selected on {selection})")
 
     metadata = {
         "trained_on": _dt.date.today().isoformat(),
@@ -230,6 +253,7 @@ def main(argv: list[str] | None = None) -> int:
         "cells": sorted(frame["cell"].unique().tolist()),
         "datasets": sorted(frame["dataset"].unique().tolist()),
         "validation": "leave-one-cell-out",
+        "selected_on": selection,
         "training": {
             "chemistry": " + ".join(sorted(frame["chemistry"].unique().tolist())),
             "ambient_c": float(frame["ambient_c"].median()),
@@ -272,6 +296,38 @@ def main(argv: list[str] | None = None) -> int:
 
 def _write_card(path: Path, chosen, metadata, results, base, with_age, lodo=None) -> None:
     m = metadata["metrics"]
+
+    if lodo:
+        per_dataset = "".join(
+            f"| {name} | {vals['trained_on'][0] if len(vals['trained_on']) == 1 else ', '.join(vals['trained_on'])} "
+            f"| {vals['n']} | {vals['mae_pp']:.2f} | {vals['r2']:.3f} |\n"
+            for name, vals in sorted(lodo["per_dataset"].items())
+        )
+        ratio = lodo["mae_pp"] / max(m["loco_mae_pp"], 1e-9)
+        lodo_section = f"""### The transfer test: holding out a whole dataset
+
+Leave-one-cell-out holds out a cell of the *same* chemistry, format and test
+rig. A producer's pack shares none of those. Holding out an entire corpus is
+the closest a public dataset gets to asking what happens on a battery unlike
+anything in training.
+
+| Held out | Trained on | Cycles | MAE (pp) | R² |
+|---|---|---|---|---|
+{per_dataset}
+Overall **{lodo['mae_pp']:.2f} pp**, against {m['loco_mae_pp']:.2f} pp cell-wise - **{ratio:.1f}× worse**.
+
+That multiple is the honest size of the extrapolation risk, and it is the
+number to quote when someone asks what happens on a pack you have never seen.
+It is still optimistic for the Indian e-2W and e-3W case, because both
+corpora are laboratory cells on a bench rather than packs in a rickshaw."""
+    else:
+        lodo_section = (
+            "### The transfer test\n\nOnly one dataset is present, so "
+            "leave-one-dataset-out could not be run. Until a second corpus of "
+            "a different chemistry is added, nothing here measures what "
+            "happens on a battery unlike the ones trained on."
+        )
+
     per_cell = "".join(
         f"| {cell} | {vals['mae_pp']:.2f} | {vals['rmse_pp']:.2f} | "
         f"{vals['max_error_pp']:.2f} |\n"
@@ -307,6 +363,8 @@ quoted without saying how it was split should be assumed to be the flattering
 number.
 
 Worst case on a held-out cell: **{m['loco_max_error_pp']:.2f} pp**.
+
+{lodo_section}
 
 ### Per held-out cell
 

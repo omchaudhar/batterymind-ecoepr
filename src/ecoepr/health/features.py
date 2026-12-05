@@ -43,6 +43,19 @@ FEATURE_NAMES: tuple[str, ...] = (
     "ah_4p00_3p60",
     "wh_4p00_3p60",
     "dvdt_4p00_3p60",
+    # Scale-free shape features. Everything above is absolute and therefore
+    # scales with how big the cell is: a 740 mAh pouch and a 2000 mAh 18650
+    # at the same state of health produce amp-hour figures 3x apart. A model
+    # fed only absolutes learns the cell size and cannot transfer. These
+    # ratios describe the *shape* of the discharge curve instead, which is
+    # where the ageing signal actually lives - as a cell loses lithium
+    # inventory and active material, charge redistributes between voltage
+    # bands, and that redistribution is independent of capacity.
+    "r_ah_low_high",
+    "r_t_low_high",
+    "r_ah_mid",
+    "r_t_mid",
+    "mean_v_4p00_3p60",
 )
 
 
@@ -127,9 +140,24 @@ def extract_features(
 
     if wide is None:
         return None
+
+    out["r_ah_low_high"] = _ratio(out["ah_3p80_3p60"], out["ah_4p00_3p80"])
+    out["r_t_low_high"] = _ratio(out["t_3p80_3p60_s"], out["t_4p00_3p80_s"])
+    out["r_ah_mid"] = _ratio(out["ah_3p90_3p70"], out["ah_4p00_3p60"])
+    out["r_t_mid"] = _ratio(out["t_3p90_3p70_s"], out["t_4p00_3p60_s"])
+    out["mean_v_4p00_3p60"] = float(np.nanmean(voltage[wide]))
+
     if any(not np.isfinite(v) for v in out.values()):
         return None
     return {name: out[name] for name in FEATURE_NAMES}
+
+
+def _ratio(numerator: float, denominator: float) -> float:
+    """Guarded division. A zero denominator means an unusable curve, and the
+    caller rejects the cycle rather than substituting a number."""
+    if denominator == 0:
+        return float("nan")
+    return numerator / denominator
 
 
 def features_to_vector(features: dict[str, float]) -> np.ndarray:

@@ -86,51 +86,72 @@ fault enabled, including its `ground_truth.json`.
 
 ## The health score
 
-A real model, trained on real data, validated honestly.
+A real model, trained on real data from two unalike corpora, validated two
+ways.
 
-- **Data** NASA Ames PCoE Li-ion Battery Aging (Saha & Goebel, 2007): 4 cells,
-  636 discharge cycles, SoH 102% down to 58%. NASA's own URL now 403s, so the
-  files came from a public mirror; checksums are in `data/health/SOURCE.md`.
-- **Validation** leave-one-cell-out — train on three cells, predict the fourth.
+| Dataset | Cells | Chemistry | Ambient | Cycles |
+|---|---|---|---|---|
+| NASA PCoE (Saha & Goebel, 2007) | 4 | LCO 18650 cylindrical, 2.0 Ah | 24 °C | 636 |
+| Oxford Degradation 1 (Birkl, 2017) | 8 | LCO/NMC pouch, 740 mAh | 40 °C | 519 |
 
-| | Held-out MAE | R² |
-|---|---|---|
-| Predict the mean (baseline) | 8.68 pp | — |
-| Ridge | 8.50 pp | −0.15 |
-| **Gradient boosting (shipped)** | **3.08 pp** | **0.87** |
-| Same model, random split | 0.52 pp | — |
+Checksums and licences in `data/health/SOURCE.md`.
 
-Read the last two rows together. A random split puts cycle 94 of a cell in
-training and cycle 95 in test; those rows are nearly identical, so the model
-scores well by recognising the cell rather than learning degradation. **Any
-SoH figure quoted without saying how it was split should be assumed to be the
-flattering one.**
+| Validation | What it asks | MAE | R² |
+|---|---|---|---|
+| Predict the mean | the floor any model must beat | 7.89 pp | — |
+| Random split | the flattering number | 0.48 pp | — |
+| Leave-one-**cell**-out | an unseen cell, chemistry already known | 2.04 pp | 0.902 |
+| **Leave-one-dataset-out** | **a battery unlike any in training** | **6.31 pp** | **0.351** |
 
-Two deliberate constraints, both from the business case rather than the maths:
+**The last row is the one that matters** and the one the UI quotes, because a
+producer's returned pack is a chemistry the model has never seen. Broken out:
 
-- **No capacity test.** Every feature comes from one ordinary discharge log —
-  voltage-window timings and amp-hours, IR drop, temperature rise. Running a
-  pack flat to measure it takes hours each.
-- **No cycle count.** A pack returning from an e-rickshaw fleet does not
-  arrive with its history. Including cycle index scored *worse* (3.22 pp), so
-  leaving it out costs nothing and makes the model usable.
+- trained on Oxford, predicting NASA — 6.74 pp, R² 0.37
+- trained on NASA, predicting Oxford — 5.78 pp, **R² −0.08: no better than
+  guessing the average**
 
-**Where it should not be trusted:** these are laboratory LCO 18650 cells on a
-bench at 24 °C. Indian e-2W and e-3W packs are a different chemistry, format
-and duty cycle in wide ambient swings. The model is extrapolating and the real
-error will be larger — how much larger is unknown, because no such dataset is
-public. `data/health/MODEL_CARD.md` has the full card.
+That second line is why the second dataset was worth the trouble. The
+NASA-only model shipped earlier reported 3.08 pp and looked fine; measured
+against a different chemistry it carries no signal at all. A single-corpus
+SoH model cannot tell you it has this problem.
 
-Retrain:
+### Two things this measurement changed
+
+**Model selection.** Ridge wins leave-one-cell-out (1.65 pp) and then misses
+by ~100 pp on an unseen chemistry — a linear fit extrapolates without bound,
+and the two corpora sit on a 3× different capacity scale. Trees saturate at
+their leaf values and degrade gracefully instead. Selection is therefore made
+on the transfer test, because deployment is always the held-out-dataset case.
+
+**Features.** Absolute amp-hours and seconds scale with cell size, so
+scale-free shape ratios were added. They improved cell-wise R² from 0.877 to
+0.902 but barely moved transfer — worth having, not a solution.
+
+### Deliberate constraints
+
+- **No capacity test.** Every feature comes from one ordinary discharge log.
+- **No cycle count.** A pack back from an e-rickshaw fleet has no known
+  history; including cycle index scored *worse* (2.47 pp).
+
+### Where it should not be trusted
+
+Both corpora are laboratory cells on a bench. Indian e-2W and e-3W packs are a
+third case again, in a rickshaw rather than a thermal chamber, so expect worse
+than 6.31 pp. `data/health/MODEL_CARD.md` has the full card.
+
+Rebuild and retrain:
+
+```bash
+uv run --group ml python tools/prepare_health_dataset.py --nasa <dir> --oxford <file.mat> --out data/health/cycles.csv
+```
 
 ```bash
 uv run --group ml python tools/train_health_model.py
 ```
 
-The application never imports scikit-learn. Training exports
-`src/ecoepr/health/soh_model.json` — standardisation, trees, feature names and
-the honest metrics — and the app does inference in pure numpy, so the model is
-a file a person can open and read.
+The application never imports scikit-learn: training exports a JSON model and
+the app does inference in pure numpy, so the model is a file a person can
+open.
 
 ## The rules
 

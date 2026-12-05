@@ -124,6 +124,31 @@ def test_the_model_carries_its_own_honest_metrics(model):
     assert metrics["loco_mae_pp"] < metrics["baseline_mae_pp"]
 
 
+def test_transfer_to_an_unseen_chemistry_is_measured_and_worse(model):
+    """The number that matters. Holding out a cell of a chemistry already in
+    training flatters the model; holding out a whole corpus does not."""
+    assert model.mae_new_chemistry is not None
+    assert model.mae_same_chemistry is not None
+    assert model.mae_new_chemistry > model.mae_same_chemistry
+    assert model.metrics["lodo_per_dataset"]
+
+
+def test_the_band_shown_to_a_user_is_the_transfer_error(model):
+    """A producer's returned pack is the held-out-dataset case. Quoting the
+    cell-wise error would claim three times more certainty than earned."""
+    assert model.mae == pytest.approx(model.mae_new_chemistry)
+    assert model.mae > model.mae_same_chemistry
+
+
+def test_a_linear_model_would_not_have_survived_the_transfer_test(model):
+    """Recorded because it nearly shipped. Ridge wins leave-one-cell-out and
+    then misses by ~100 pp on an unseen chemistry: it extrapolates without
+    bound, and the two corpora sit on a 3x different capacity scale. Trees
+    saturate at their leaf values instead."""
+    assert model.kind == "gradient_boosting"
+    assert model.metadata.get("selected_on") == "leave-one-dataset-out"
+
+
 def test_the_model_records_what_it_was_trained_on(model):
     training = model.metadata["training"]
     assert "18650" in training["chemistry"]
@@ -249,17 +274,29 @@ def test_the_model_card_exists_and_states_where_not_to_trust_it():
 def test_the_dataset_records_its_provenance():
     source = (ROOT / "data" / "health" / "SOURCE.md").read_text(encoding="utf-8")
     assert "NASA" in source
+    assert "Oxford" in source
     assert "SHA-256" in source
-    assert "not Indian e-2W" in source
+    assert "Neither corpus contains Indian e-2W" in source
 
 
 def test_the_training_data_is_committed_and_readable():
     rows = list(csv.DictReader(
-        open(ROOT / "data" / "health" / "nasa_cycles.csv", encoding="utf-8")
+        open(ROOT / "data" / "health" / "cycles.csv", encoding="utf-8")
     ))
-    assert len(rows) > 500
-    assert len({r["cell"] for r in rows}) >= 3
+    assert len(rows) > 1000
+    assert len({r["cell"] for r in rows}) >= 10
     assert all(0.3 < float(r["soh"]) < 1.2 for r in rows)
+
+
+def test_the_corpus_spans_more_than_one_chemistry():
+    """One chemistry cannot measure transfer, and transfer is the thing the
+    product depends on."""
+    rows = list(csv.DictReader(
+        open(ROOT / "data" / "health" / "cycles.csv", encoding="utf-8")
+    ))
+    assert len({r["dataset"] for r in rows}) >= 2
+    assert len({r["chemistry"] for r in rows}) >= 2
+    assert len({r["ambient_c"] for r in rows}) >= 2
 
 
 def test_the_model_file_is_small_enough_to_ship():

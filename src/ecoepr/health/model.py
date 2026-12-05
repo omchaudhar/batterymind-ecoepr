@@ -64,8 +64,28 @@ class HealthModel:
 
     @property
     def mae(self) -> float | None:
-        """Mean absolute error on held-out cells, in SoH percentage points."""
+        """The error band to show a user, in SoH percentage points.
+
+        The transfer figure where there is one, not the cell-wise figure.
+        Someone grading a returned Indian pack is in the held-out-dataset
+        case, not the held-out-cell case: their battery is a chemistry and
+        format the model never saw. Quoting the cell-wise error to them -
+        2 points instead of 6 - would be telling them the model is three
+        times more certain than it has any right to be.
+        """
+        value = self.metrics.get("lodo_mae_pp") or self.metrics.get("loco_mae_pp")
+        return float(value) if value is not None else None
+
+    @property
+    def mae_same_chemistry(self) -> float | None:
+        """Error on an unseen cell of a chemistry the model was trained on."""
         value = self.metrics.get("loco_mae_pp")
+        return float(value) if value is not None else None
+
+    @property
+    def mae_new_chemistry(self) -> float | None:
+        """Error on an entire corpus held out: a battery unlike any in training."""
+        value = self.metrics.get("lodo_mae_pp")
         return float(value) if value is not None else None
 
     def predict(self, features: dict[str, float]) -> float:

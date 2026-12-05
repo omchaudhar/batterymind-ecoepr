@@ -43,11 +43,12 @@ log. No capacity test, and no need to know the pack's history.</p>
       Likely between <strong>{{ '%.1f'|format(result.interval_pp[0]) }}%</strong> and
       <strong>{{ '%.1f'|format(result.interval_pp[1]) }}%</strong>.
     </p>
-    <p class="muted" style="font-size:12px">That band is the model's own mean
-      error on cells it was never trained on ({{ '%.2f'|format(result.mae_pp) }}
-      percentage points). A single figure would invite you to treat
-      {{ '%.1f'|format(result.soh_pct) }}% as meaningfully different from a
-      number half a point away. It is not.</p>
+    <p class="muted" style="font-size:12px">That band is the model's error on a
+      battery <em>unlike</em> anything it trained on
+      ({{ '%.2f'|format(result.mae_pp) }} percentage points), not the
+      {{ '%.2f'|format(model.mae_same_chemistry) }} pp it manages on a fresh cell
+      of a chemistry it knows. Your pack is the first case, so that is the
+      honest band.</p>
     {% endif %}
     <p style="margin-top:10px">{{ result.grade_meaning }}</p>
   </div>
@@ -146,10 +147,15 @@ log. No capacity test, and no need to know the pack's history.</p>
       ({{ model.metadata.get('cells', [])|join(', ') }})</td></tr>
   <tr><td class="muted">Model</td><td>{{ model.kind.replace('_', ' ') }}, {{ model.feature_names|length }} features</td></tr>
   <tr><td class="muted">Validation</td><td>{{ model.metadata.get('validation') }}</td></tr>
-  <tr><td class="muted">Error, held-out cell</td>
-      <td><strong>{{ '%.2f'|format(model.metrics.get('loco_mae_pp', 0)) }} pp</strong> mean,
-          {{ '%.2f'|format(model.metrics.get('loco_max_error_pp', 0)) }} pp worst,
+  <tr><td class="muted">Unseen cell, known chemistry</td>
+      <td>{{ '%.2f'|format(model.metrics.get('loco_mae_pp', 0)) }} pp,
           R² {{ '%.3f'|format(model.metrics.get('loco_r2', 0)) }}</td></tr>
+  {% if model.mae_new_chemistry %}
+  <tr><td class="muted">Unseen <strong>chemistry</strong></td>
+      <td><strong>{{ '%.2f'|format(model.mae_new_chemistry) }} pp</strong>,
+          R² {{ '%.3f'|format(model.metrics.get('lodo_r2', 0)) }}
+          — the band shown above</td></tr>
+  {% endif %}
   <tr><td class="muted">Baseline</td>
       <td>{{ '%.2f'|format(model.metrics.get('baseline_mae_pp', 0)) }} pp — predicting the mean</td></tr>
   <tr><td class="muted">Random split</td>
@@ -160,13 +166,25 @@ log. No capacity test, and no need to know the pack's history.</p>
 <div style="max-width:420px">
 <div class="notice bad">
   <strong>Where this should not be trusted.</strong>
-  These are laboratory LCO 18650 cells on a bench at
-  {{ '%.0f'|format(model.metadata.get('training', {}).get('ambient_c', 24)) }} °C.
-  Indian e-2W and e-3W packs are a different chemistry, format and duty cycle,
-  in wide ambient swings. <strong>The model is extrapolating, and the real
-  error will be larger than the table says.</strong> How much larger is
-  unknown, because no such dataset is public. Collecting one is the next
-  piece of work, not more modelling.
+  Trained on {{ model.metadata.get('cells', [])|length }} laboratory cells
+  across {{ model.metadata.get('datasets', [])|join(' and ') }} —
+  {{ model.metadata.get('training', {}).get('chemistry', '') }} — on benches at
+  {{ model.metadata.get('training', {}).get('ambient_range_c', [24, 40])|join('–') }} °C.
+  {% if model.metrics.get('lodo_per_dataset') %}
+  <p style="margin:8px 0 0">We measured what happens on an unfamiliar battery
+  by training on one corpus and predicting the other:
+  {% for name, stats in model.metrics['lodo_per_dataset'].items() %}
+  <br><span class="mono">{{ name }}</span> held out:
+  {{ '%.2f'|format(stats['mae_pp']) }} pp, R² {{ '%.2f'|format(stats['r2']) }}{% if stats['r2'] < 0.05 %}
+  — <strong>no better than guessing the average</strong>{% endif %}.
+  {% endfor %}
+  </p>
+  <p style="margin:8px 0 0">So a model trained on one chemistry can be
+  <em>worthless</em> on another. Indian e-2W and e-3W packs are a third case
+  again, in a rickshaw rather than a thermal chamber, so expect worse than
+  the figures above. Collecting packs from the target segment is the next
+  piece of work — not more modelling.</p>
+  {% endif %}
 </div>
 <p class="sub">The grade bands A to D are a product decision, not a standard.
 No regulation or test method sets them.</p>
