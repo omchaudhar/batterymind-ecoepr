@@ -81,30 +81,99 @@ def test_the_demo_quarter_loads_and_lists_its_documents(loaded):
     assert "build_sheet.xlsx" in page.text
 
 
-def test_a_messy_export_reaches_the_mapping_screen(client):
-    """Real headers, not the fixture's tidy ones."""
+def test_an_unmistakable_file_imports_without_being_asked_anything(client):
+    """A battery master carries chemistry and a pack weight. Nothing about it
+    is ambiguous, so asking the user what it is would be ceremony."""
     csv = (
-        "Voucher No.,Dt,Item Name,Billed Qty,Per,Party Name,Net Amount\n"
-        "SE/1001,15-08-2026,SE-2W-LFP-48V30,40,PCS,Shree Mobility,360000\n"
+        "sku_code,description,chemistry,bwmr_category,pack_weight_kg,"
+        "weight_source,weight_verified_on\n"
+        "SE-2W-LFP-48V30,e-2W pack,LFP,EV,11.200,WEIGHED,2026-08-01\n"
     )
     page = client.post(
         "/import/upload",
-        data={"kind": "SALES_EXPORT"},
-        files={"file": ("tally_export.csv", csv, "text/csv")},
+        files={"files": ("product_list.csv", csv, "text/csv")},
+        follow_redirects=True,
+    )
+    assert page.status_code == 200
+    assert "without being asked" in page.text or "without asking" in page.text
+    assert "DATASHEET" in page.text
+
+    from ecoepr.db import connect
+    from ecoepr import repo
+
+    conn = connect(web.db_path())
+    assert [r.master.sku_code for r in repo.list_masters(conn)] == ["SE-2W-LFP-48V30"]
+
+
+def test_several_files_can_be_dropped_in_at_once(client):
+    master = (
+        "sku_code,chemistry,bwmr_category,pack_weight_kg,weight_source,"
+        "weight_verified_on\nSE-A,LFP,EV,10.000,WEIGHED,2026-08-01\n"
+    )
+    sales = (
+        "invoice_no,invoice_date,customer,sku_code,quantity,unit,category,state\n"
+        "INV-1,15-08-2026,Acme,SE-A,10,PCS,EV,Maharashtra\n"
+    )
+    page = client.post(
+        "/import/upload",
+        files=[
+            ("files", ("battery_master.csv", master, "text/csv")),
+            ("files", ("sales_export.csv", sales, "text/csv")),
+        ],
+        follow_redirects=True,
+    )
+    assert page.status_code == 200
+    assert "battery_master.csv" in page.text
+    assert "sales_export.csv" in page.text
+
+    from ecoepr.db import connect
+
+    conn = connect(web.db_path())
+    assert conn.execute("SELECT COUNT(*) AS n FROM sales_line").fetchone()["n"] == 1
+
+
+def test_an_ambiguous_file_is_held_back_for_one_decision(client):
+    """A sales export and an invoice register look alike, and only one of them
+    is the authoritative source for the filed figure."""
+    csv = (
+        "Voucher No.,Dt,Item Name,Billed Qty,Per,Net Amount\n"
+        "SE/1001,15-08-2026,SE-2W-LFP-48V30,40,PCS,360000\n"
+    )
+    page = client.post(
+        "/import/upload",
+        files={"files": ("ledger_dump.csv", csv, "text/csv")},
+        follow_redirects=True,
     )
     assert page.status_code == 200
     assert "Which column is which?" in page.text
-    # Required fields were all recognised from the real-world spellings.
-    assert "Pick a column for" not in page.text
+    assert "needs a decision" in page.text
+    # Nothing was loaded while it waits.
+    from ecoepr.db import connect
+
+    conn = connect(web.db_path())
+    assert conn.execute("SELECT COUNT(*) AS n FROM sales_line").fetchone()["n"] == 0
+
+
+def test_the_mapping_screen_names_the_columns_it_recognised(client):
+    csv = (
+        "Voucher No.,Dt,Item Name,Billed Qty,Per,Net Amount\n"
+        "SE/1001,15-08-2026,SE-2W-LFP-48V30,40,PCS,360000\n"
+    )
+    page = client.post(
+        "/import/upload",
+        files={"files": ("ledger_dump.csv", csv, "text/csv")},
+        follow_redirects=True,
+    )
     assert "item_name" in page.text and "billed_qty" in page.text
+    assert "Pick a column for" not in page.text  # all required ones were found
 
 
 def test_a_file_missing_a_required_column_says_which_one(client):
     csv = "Voucher No.,Party Name\nSE/1001,Shree Mobility\n"
     page = client.post(
         "/import/upload",
-        data={"kind": "SALES_EXPORT"},
-        files={"file": ("broken.csv", csv, "text/csv")},
+        files={"files": ("broken.csv", csv, "text/csv")},
+        follow_redirects=True,
     )
     assert "Pick a column for" in page.text
     assert "quantity" in page.text
@@ -112,14 +181,14 @@ def test_a_file_missing_a_required_column_says_which_one(client):
 
 def test_a_confirmed_mapping_loads_the_file_and_is_remembered(client):
     csv = (
-        "Voucher No.,Dt,Item Name,Billed Qty,Per\n"
-        "SE/1001,15-08-2026,SE-2W-LFP-48V30,40,PCS\n"
-        "SE/1002,16-08-2026,SE-2W-LFP-48V30,10,PCS\n"
+        "Voucher No.,Dt,Item Name,Billed Qty,Per,Net Amount\n"
+        "SE/1001,15-08-2026,SE-2W-LFP-48V30,40,PCS,360000\n"
+        "SE/1002,16-08-2026,SE-2W-LFP-48V30,10,PCS,90000\n"
     )
     page = client.post(
         "/import/upload",
-        data={"kind": "SALES_EXPORT"},
-        files={"file": ("tally_export.csv", csv, "text/csv")},
+        files={"files": ("ledger_dump.csv", csv, "text/csv")},
+        follow_redirects=True,
     )
     staged = page.text.split('name="staged" value="')[1].split('"')[0]
 
@@ -128,7 +197,7 @@ def test_a_confirmed_mapping_loads_the_file_and_is_remembered(client):
         data={
             "staged": staged,
             "kind": "SALES_EXPORT",
-            "original_name": "tally_export.csv",
+            "original_name": "ledger_dump.csv",
             "map_sku_text": "item_name",
             "map_date": "dt",
             "map_quantity": "billed_qty",
@@ -138,7 +207,6 @@ def test_a_confirmed_mapping_loads_the_file_and_is_remembered(client):
         follow_redirects=True,
     )
     assert committed.status_code == 200
-    assert "tally_export.csv" in committed.text
 
     from ecoepr.db import connect
     from ecoepr.enums import SourceKind
@@ -147,6 +215,20 @@ def test_a_confirmed_mapping_loads_the_file_and_is_remembered(client):
     conn = connect(web.db_path())
     assert load_mapping(conn, SourceKind.SALES_EXPORT)["sku_text"] == "item_name"
     assert conn.execute("SELECT COUNT(*) AS n FROM sales_line").fetchone()["n"] == 2
+
+
+def test_identical_bytes_are_not_imported_twice(client):
+    master = (
+        "sku_code,chemistry,bwmr_category,pack_weight_kg,weight_source,"
+        "weight_verified_on\nSE-A,LFP,EV,10.000,WEIGHED,2026-08-01\n"
+    )
+    for _ in range(2):
+        page = client.post(
+            "/import/upload",
+            files={"files": ("battery_master.csv", master, "text/csv")},
+            follow_redirects=True,
+        )
+    assert "already loaded" in page.text
 
 
 def test_removing_a_document_removes_its_lines(loaded):

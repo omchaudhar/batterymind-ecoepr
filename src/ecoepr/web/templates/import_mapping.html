@@ -8,6 +8,26 @@
   <span class="mono">{{ preview.sha256[:16] }}…</span>
 </p>
 
+{% if detection_reason %}
+<div class="notice warn">
+  <strong>This one needs a decision.</strong> It was read as
+  <span class="tag {{ preview.kind.value }}">{{ preview.kind.value }}</span>
+  because {{ detection_reason }}. Change it below if that is wrong — a sales
+  export and an invoice register look alike, and only one of them is the
+  authoritative source for the figure.
+  {% if remaining %}<br><span class="faint">{{ remaining }} more file(s)
+    waiting after this one.</span>{% endif %}
+</div>
+<div class="panel" style="padding:12px 16px">
+  <label for="kindsel">This file is</label>
+  <select name="kind" id="kindsel" form="mapform">
+    {% for k in kinds %}
+    <option value="{{ k.value }}" {{ 'selected' if k == preview.kind }}>{{ k.value }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% endif %}
+
 {% if preview.already_imported %}
 <div class="notice warn"><strong>Already imported.</strong> A file with exactly
 these bytes is already loaded, so loading it again will not change the figure.</div>
@@ -30,9 +50,9 @@ these bytes is already loaded, so loading it again will not change the figure.</
 Confirm and this mapping is remembered for next quarter.</div>
 {% endif %}
 
-<form method="post" action="/import/commit">
+<form method="post" action="/import/commit" id="mapform">
 <input type="hidden" name="staged" value="{{ staged }}">
-<input type="hidden" name="kind" value="{{ preview.kind.value }}">
+{% if not detection_reason %}<input type="hidden" name="kind" value="{{ preview.kind.value }}">{% endif %}
 <input type="hidden" name="original_name" value="{{ original_name }}">
 
 <div class="panel">

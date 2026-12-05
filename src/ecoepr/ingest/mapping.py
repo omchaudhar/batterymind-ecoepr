@@ -245,3 +245,105 @@ def load_mapping(conn: sqlite3.Connection, kind: SourceKind) -> dict[str, str]:
 
 def forget_mapping(conn: sqlite3.Connection, kind: SourceKind) -> None:
     conn.execute("DELETE FROM column_mapping WHERE kind = ?", (kind.value,))
+
+
+# --- Working out what a file is ------------------------------------------
+
+#: Header fragments that identify a source kind on their own. Checked against
+#: normalised headers. The master is unmistakable (it carries chemistry and a
+#: pack weight) and so is a build sheet (it carries what was produced, often
+#: weighed). Sales and invoice registers genuinely overlap, which is handled
+#: below rather than guessed at.
+_KIND_SIGNALS: dict[SourceKind, tuple[tuple[str, ...], int]] = {
+    SourceKind.DATASHEET: (
+        ("chemistry", "pack_weight", "weight_source", "bwmr_category",
+         "pieces_per_set", "weight_verified"),
+        3,
+    ),
+    SourceKind.BUILD_SHEET: (
+        ("quantity_built", "build_date", "produced", "weighed", "build_qty",
+         "manufactured"),
+        2,
+    ),
+}
+
+#: Columns a sales export tends to carry that an invoice register does not.
+_SALES_LEAN = ("category", "state", "place_of_supply", "ship_to", "customer", "party")
+#: ... and the reverse.
+_INVOICE_LEAN = ("taxable", "gst", "hsn", "net_amount", "gross_amount", "cgst", "sgst")
+
+
+@dataclass(frozen=True, slots=True)
+class Classification:
+    kind: SourceKind
+    confident: bool
+    reason: str
+
+
+def classify(headers: list[str], filename: str = "") -> Classification:
+    """Work out what kind of file this is, and say how sure that is.
+
+    Auto-detection is only worth having if it admits when it is guessing: an
+    invoice register loaded as a sales export would silently become the
+    authoritative source for the filed figure, which is exactly the kind of
+    quiet substitution this product exists to prevent. So `confident` is False
+    whenever the evidence is a filename rather than the data.
+    """
+    normalised = {normalise_header(h) for h in headers if h}
+    joined = " ".join(normalised)
+    stem = normalise_header(filename.rsplit(".", 1)[0] if filename else "")
+
+    for kind, (signals, needed) in _KIND_SIGNALS.items():
+        hits = [s for s in signals if s in joined]
+        if len(hits) >= needed:
+            return Classification(
+                kind, True, f"columns {', '.join(hits[:3])} identify a {kind.value.lower().replace('_', ' ')}"
+            )
+
+    # Sales export or invoice register: the same shape, different authority.
+    sales_hits = [s for s in _SALES_LEAN if s in joined]
+    invoice_hits = [s for s in _INVOICE_LEAN if s in joined]
+
+    # A filename counts as evidence: the producer named the file. What does
+    # not count is a column lean on its own, which is a correlation.
+    if "invoice" in stem or "register" in stem or "bill" in stem:
+        conflict = sales_hits and not invoice_hits and "sale" in joined
+        return Classification(
+            SourceKind.INVOICE, not conflict,
+            "the filename says invoice register"
+            + (f", and it carries {invoice_hits[0]}" if invoice_hits else ""),
+        )
+    if "sales" in stem or "sale" in stem or "despatch" in stem or "dispatch" in stem:
+        return Classification(
+            SourceKind.SALES_EXPORT, True,
+            "the filename says sales export"
+            + (f", and it carries {sales_hits[0]}" if sales_hits else ""),
+        )
+    if "build" in stem or "production" in stem or "produced" in stem:
+        return Classification(SourceKind.BUILD_SHEET, True, "filename says build sheet")
+
+    if len(sales_hits) > len(invoice_hits) and sales_hits:
+        return Classification(
+            SourceKind.SALES_EXPORT, False,
+            f"carries {', '.join(sales_hits[:2])}, which leans sales - please confirm",
+        )
+    if invoice_hits:
+        return Classification(
+            SourceKind.INVOICE, False,
+            f"carries {', '.join(invoice_hits[:2])}, which leans invoice - please confirm",
+        )
+    return Classification(
+        SourceKind.SALES_EXPORT, False,
+        "could not tell from the columns or the filename - please confirm",
+    )
+
+
+def can_import_unattended(mapping: "Mapping", classified: Classification) -> bool:
+    """True when nothing needs a human: kind is certain, every required column
+    matched by name or by a mapping the user already confirmed, and nothing
+    rests on a similarity guess."""
+    return (
+        classified.confident
+        and mapping.is_loadable
+        and not mapping.needs_confirmation
+    )

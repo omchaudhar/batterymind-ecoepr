@@ -26,6 +26,7 @@ API and no UI yet.
 | 3 | The seven screens | not started |
 | 4 | Audit pack and filing calendar | not started |
 | 5 | Tally adapter | not started (needs one real export first) |
+| — | Residual health score, trained on real data | done — see the model card |
 
 Phase 1 is done when "running the engine on the fixture reproduces the known
 mass per category and finds every injected fault, with no false blockers." Both
@@ -81,6 +82,55 @@ fault enabled, including its `ground_truth.json`.
 | Exceptions | `/run/{id}/exceptions` | Ranked by severity then mass at risk. Resolve or accept, with a note that survives a re-import. |
 | Audit pack | `/run/{id}/audit` | Self-contained HTML, plus a `.zip` of CSVs. |
 | Calendar | `/calendar` | Which run is attached to each period. **The dates are unverified placeholders.** |
+| Health score | `/health` | SoH for a used pack from one discharge log, with its error band and the model's limits. |
+
+## The health score
+
+A real model, trained on real data, validated honestly.
+
+- **Data** NASA Ames PCoE Li-ion Battery Aging (Saha & Goebel, 2007): 4 cells,
+  636 discharge cycles, SoH 102% down to 58%. NASA's own URL now 403s, so the
+  files came from a public mirror; checksums are in `data/health/SOURCE.md`.
+- **Validation** leave-one-cell-out — train on three cells, predict the fourth.
+
+| | Held-out MAE | R² |
+|---|---|---|
+| Predict the mean (baseline) | 8.68 pp | — |
+| Ridge | 8.50 pp | −0.15 |
+| **Gradient boosting (shipped)** | **3.08 pp** | **0.87** |
+| Same model, random split | 0.52 pp | — |
+
+Read the last two rows together. A random split puts cycle 94 of a cell in
+training and cycle 95 in test; those rows are nearly identical, so the model
+scores well by recognising the cell rather than learning degradation. **Any
+SoH figure quoted without saying how it was split should be assumed to be the
+flattering one.**
+
+Two deliberate constraints, both from the business case rather than the maths:
+
+- **No capacity test.** Every feature comes from one ordinary discharge log —
+  voltage-window timings and amp-hours, IR drop, temperature rise. Running a
+  pack flat to measure it takes hours each.
+- **No cycle count.** A pack returning from an e-rickshaw fleet does not
+  arrive with its history. Including cycle index scored *worse* (3.22 pp), so
+  leaving it out costs nothing and makes the model usable.
+
+**Where it should not be trusted:** these are laboratory LCO 18650 cells on a
+bench at 24 °C. Indian e-2W and e-3W packs are a different chemistry, format
+and duty cycle in wide ambient swings. The model is extrapolating and the real
+error will be larger — how much larger is unknown, because no such dataset is
+public. `data/health/MODEL_CARD.md` has the full card.
+
+Retrain:
+
+```bash
+uv run --group ml python tools/train_health_model.py
+```
+
+The application never imports scikit-learn. Training exports
+`src/ecoepr/health/soh_model.json` — standardisation, trees, feature names and
+the honest metrics — and the app does inference in pure numpy, so the model is
+a file a person can open and read.
 
 ## The rules
 
@@ -200,7 +250,7 @@ URL in the PRD was fetched, and the package makes no network call.
 | Chemistry list | Copied from the PRD text | Not yet verified |
 | Filing deadlines | Invented placeholders (quarter end + 30 days, 30 June) | **No — marked unverified in the UI** |
 | The 2% R5 threshold | The PRD's own stated guess | No, it is config pending a pilot |
-| Battery health datasets (PRD 10.4) | Not used at all; phase two of the product | n/a |
+| **Health-score training data** | **Real** — NASA PCoE, see above | Yes, with its limits stated |
 
 So the engine is proven correct *against a fixture whose answer is known by
 construction*. That is the right thing to prove at this stage, and it is a

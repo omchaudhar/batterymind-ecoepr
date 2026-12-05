@@ -64,11 +64,14 @@ def load_directory(conn: sqlite3.Connection, directory: str | Path) -> list[Sour
         else:
             lines.append((path, kind, system))
 
-    # The master has to exist before lines can resolve against it.
-    for path in masters:
-        load_master(conn, path)
-
+    # The master has to exist before lines can resolve against it. It is
+    # returned among the inputs too: it supplies every pack weight, so a run
+    # that did not cite it would leave the most consequential input off its
+    # own audit trail.
     documents: list[SourceDocument] = []
+    for path in masters:
+        documents.append(load_master(conn, path))
+
     for path, kind, system in lines:
         if system is SourceSystem.PRODUCTION:
             documents.append(load_production(conn, path))

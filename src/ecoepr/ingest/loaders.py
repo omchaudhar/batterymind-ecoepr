@@ -209,9 +209,16 @@ def delete_document(conn: sqlite3.Connection, doc_id: int) -> None:
 # --- Battery master --------------------------------------------------------
 
 
-def load_master(conn: sqlite3.Connection, path: str | Path) -> int:
-    """Seed or update the battery master from a product list."""
+def load_master(conn: sqlite3.Connection, path: str | Path) -> SourceDocument:
+    """Seed or update the battery master from a product list.
+
+    The file is registered as a source document like any other. The master is
+    where every pack weight comes from, so "which file told us this SKU weighs
+    11.2 kg" is exactly the question an audit will ask - and without a
+    registered document with a content hash there is no answer.
+    """
     read = read_tabular(path)
+    document = register_document(conn, read, SourceKind.DATASHEET)
     count = 0
     for row in read.rows:
         sku_code = _text(_master_field(row, "sku_code"))
@@ -249,7 +256,7 @@ def load_master(conn: sqlite3.Connection, path: str | Path) -> int:
             ),
         )
         count += 1
-    return count
+    return document
 
 
 def _enum_text(value: object, enum_cls, default):

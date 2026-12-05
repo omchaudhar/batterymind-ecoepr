@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}Health score — EcoEPR{% endblock %}
+{% block body %}
+<h1>Residual health</h1>
+<p class="sub">State of health for a used pack, from one ordinary discharge
+log. No capacity test, and no need to know the pack's history.</p>
+
+{% if model_error %}
+<div class="notice bad"><strong>No trained model.</strong>
+  <span class="mono">{{ model_error }}</span></div>
+{% endif %}
+
+{% if log_error %}
+<div class="notice bad"><strong>Could not read {{ source_name }}.</strong>
+  {{ log_error }}</div>
+{% endif %}
+
+{% if unreadable %}
+<div class="notice bad">
+  <strong>That log cannot be scored.</strong> The discharge never crossed the
+  voltage bands the model measures, so there is nothing to read capacity from.
+  A partial discharge that stays above 3.8 V carries no usable signal.
+</div>
+{% endif %}
+
+{% if result %}
+<div class="row">
+<div>
+  <div class="panel">
+    <div class="label faint" style="font-size:11px;letter-spacing:.06em;text-transform:uppercase">
+      {{ source_name }}</div>
+    <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin:8px 0">
+      <div class="value" style="font-size:44px;font-weight:600;letter-spacing:-.02em">
+        {{ '%.1f'|format(result.soh_pct) }}<small style="font-size:20px;color:var(--ink-soft)">% SoH</small>
+      </div>
+      <div>
+        <span class="tag {{ 'HIGH' if result.grade == 'A' else 'MEDIUM' if result.grade in ('B','C') else 'LOW' }}"
+              style="font-size:15px;padding:3px 12px">Grade {{ result.grade }}</span>
+      </div>
+    </div>
+    {% if result.interval_pp %}
+    <p style="margin:4px 0 0">
+      Likely between <strong>{{ '%.1f'|format(result.interval_pp[0]) }}%</strong> and
+      <strong>{{ '%.1f'|format(result.interval_pp[1]) }}%</strong>.
+    </p>
+    <p class="muted" style="font-size:12px">That band is the model's own mean
+      error on cells it was never trained on ({{ '%.2f'|format(result.mae_pp) }}
+      percentage points). A single figure would invite you to treat
+      {{ '%.1f'|format(result.soh_pct) }}% as meaningfully different from a
+      number half a point away. It is not.</p>
+    {% endif %}
+    <p style="margin-top:10px">{{ result.grade_meaning }}</p>
+  </div>
+
+  {% for note in result.notes %}
+  <div class="notice warn">{{ note }}</div>
+  {% endfor %}
+
+  <h2>What the model read</h2>
+  <div class="panel tight">
+    <table>
+      <thead><tr><th>Feature</th><th class="num">Value</th><th class="num">Weight</th></tr></thead>
+      <tbody>
+      {% set weights = dict(model.importance()) %}
+      {% for name, value in result.features.items() %}
+      <tr>
+        <td class="mono">{{ name }}</td>
+        <td class="num">{{ '%.4f'|format(value) }}</td>
+        <td class="num">{% if weights.get(name) %}{{ '%.3f'|format(weights[name]) }}{% else %}<span class="faint">—</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="sub">Every one of these comes from the log itself. The amp-hours
+  and the seconds spent crossing the 3.8–3.6 V band do most of the work: as a
+  cell ages there is less charge to move, so it crosses the band faster.</p>
+</div>
+
+<div style="max-width:380px">
+  <h2>The log</h2>
+  <div class="panel tight">
+    <table><tbody>
+      <tr><td class="muted">Rows</td><td>{{ log.rows }}</td></tr>
+      <tr><td class="muted">Duration</td><td>{{ '%.0f'|format(log.duration_s) }} s</td></tr>
+      <tr><td class="muted">Voltage</td><td>{{ '%.2f'|format(log.voltage_span[0]) }} → {{ '%.2f'|format(log.voltage_span[1]) }} V</td></tr>
+      {% for channel, header in log.columns.items() %}
+      <tr><td class="muted">{{ channel }}</td><td class="mono">{{ header }}</td></tr>
+      {% endfor %}
+    </tbody></table>
+  </div>
+  {% if log.temperature_assumed %}
+  <div class="notice warn" style="font-size:12px">No temperature column, so
+    25 °C was assumed. Temperature carries little weight in this model, but
+    the assumption is being made.</div>
+  {% endif %}
+</div>
+</div>
+{% endif %}
+
+<h2>Score a pack</h2>
+<div class="row">
+<div>
+  <div class="panel">
+    <form method="post" action="/health/estimate" enctype="multipart/form-data">
+      <label for="file">A discharge log: time, voltage, current, and
+        temperature if you have it</label>
+      <input type="file" name="file" id="file" accept=".csv" required>
+      <button class="primary" type="submit" style="margin-top:10px">Score it</button>
+    </form>
+    <p class="muted" style="font-size:12px;margin-bottom:0">Column names are
+      matched the same way the EPR importer matches them, so
+      <span class="mono">Voltage_measured</span>,
+      <span class="mono">vbat</span> and <span class="mono">voltage</span> all
+      work.</p>
+  </div>
+</div>
+<div>
+  {% if samples %}
+  <div class="panel">
+    <h3 style="margin-top:0">Or try a real pack</h3>
+    <p class="muted" style="font-size:13px">Real discharge cycles from the
+      NASA cells, with the capacity column removed so the model has to work it
+      out. True values are in
+      <span class="mono">data/health/samples/TRUE_VALUES.md</span>.</p>
+    {% for name in samples %}
+    <form method="post" action="/health/sample" style="display:inline-block;margin:0 6px 6px 0">
+      <input type="hidden" name="name" value="{{ name }}">
+      <button type="submit">{{ name.replace('pack_', '').replace('.csv', '') }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+</div>
+
+{% if model %}
+<h2>About this model</h2>
+<div class="row">
+<div>
+<div class="panel tight">
+<table><tbody>
+  <tr><td class="muted">Trained on</td><td>{{ model.metadata.get('dataset') }}</td></tr>
+  <tr><td class="muted">Data</td><td>{{ model.metadata.get('rows') }} discharge cycles from
+      {{ model.metadata.get('cells', [])|length }} cells
+      ({{ model.metadata.get('cells', [])|join(', ') }})</td></tr>
+  <tr><td class="muted">Model</td><td>{{ model.kind.replace('_', ' ') }}, {{ model.feature_names|length }} features</td></tr>
+  <tr><td class="muted">Validation</td><td>{{ model.metadata.get('validation') }}</td></tr>
+  <tr><td class="muted">Error, held-out cell</td>
+      <td><strong>{{ '%.2f'|format(model.metrics.get('loco_mae_pp', 0)) }} pp</strong> mean,
+          {{ '%.2f'|format(model.metrics.get('loco_max_error_pp', 0)) }} pp worst,
+          R² {{ '%.3f'|format(model.metrics.get('loco_r2', 0)) }}</td></tr>
+  <tr><td class="muted">Baseline</td>
+      <td>{{ '%.2f'|format(model.metrics.get('baseline_mae_pp', 0)) }} pp — predicting the mean</td></tr>
+  <tr><td class="muted">Random split</td>
+      <td>{{ '%.2f'|format(model.metrics.get('random_split_mae_pp', 0)) }} pp — the flattering number</td></tr>
+</tbody></table>
+</div>
+</div>
+<div style="max-width:420px">
+<div class="notice bad">
+  <strong>Where this should not be trusted.</strong>
+  These are laboratory LCO 18650 cells on a bench at
+  {{ '%.0f'|format(model.metadata.get('training', {}).get('ambient_c', 24)) }} °C.
+  Indian e-2W and e-3W packs are a different chemistry, format and duty cycle,
+  in wide ambient swings. <strong>The model is extrapolating, and the real
+  error will be larger than the table says.</strong> How much larger is
+  unknown, because no such dataset is public. Collecting one is the next
+  piece of work, not more modelling.
+</div>
+<p class="sub">The grade bands A to D are a product decision, not a standard.
+No regulation or test method sets them.</p>
+</div>
+</div>
+{% endif %}
+{% endblock %}

@@ -251,7 +251,10 @@ def test_derivation_sums_to_the_figure(all_faults):
 
 def test_run_records_the_documents_and_method(all_faults):
     run = all_faults.result.run
-    assert len(run.input_doc_ids) == 3  # sales, invoice register, build sheet
+    # Battery master, sales export, invoice register, build sheet. The master
+    # counts: it supplies every pack weight, so a run that did not cite it
+    # would leave the most consequential input off its own audit trail.
+    assert len(run.input_doc_ids) == 4
     assert run.method_version
     assert len(run.input_digest) == 64
     assert run.config["qty_variance_threshold"] == "0.02"

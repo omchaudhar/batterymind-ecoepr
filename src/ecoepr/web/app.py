@@ -24,14 +24,14 @@ import tempfile
 from decimal import Decimal
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from .. import METHOD_VERSION, auditpack, filing_calendar, repo
 from ..dates import fy_label, parse_period, period_label, quarter_bounds
-from ..db import connect
+from ..db import connect, dumps, loads
 from ..engine import persist
 from ..engine.context import ReconciliationConfig
 from ..engine.r1_sku import propose_aliases, r1_resolve_skus
@@ -61,7 +61,21 @@ from ..ingest.loaders import (
     load_production,
     preview_file,
 )
-from ..ingest.mapping import CANONICAL_FIELDS, OPTIONAL, REQUIRED, save_mapping
+from ..ingest.mapping import (
+    CANONICAL_FIELDS,
+    OPTIONAL,
+    REQUIRED,
+    can_import_unattended,
+    classify,
+    save_mapping,
+)
+from ..health import (
+    LogUnreadable,
+    ModelUnavailable,
+    estimate as estimate_soh,
+    load_model,
+    read_log,
+)
 from ..quantities import ZERO
 
 HERE = Path(__file__).parent
@@ -338,8 +352,6 @@ def view_line(request: Request, line_key: str):
     if row is None:
         return render(request, "missing.html", conn=conn, what=line_key)
 
-    from ..db import loads
-
     return render(
         request,
         "line.html",
@@ -429,43 +441,144 @@ def import_screen(request: Request):
 
 
 @app.post("/import/upload", response_class=HTMLResponse)
-async def import_upload(
-    request: Request, file: UploadFile, kind: str = Form(...)
-):
-    """Stage an uploaded file and propose a column mapping. Nothing is loaded yet."""
+async def import_upload(request: Request, files: list[UploadFile] = File(...)):
+    """Read whatever was dropped in, and only stop where a human is needed.
+
+    Each file is classified from its own columns and name. Anything certain -
+    a battery master, a build sheet, a clearly named sales or invoice export
+    whose every required column matched by name - loads straight away.
+    Anything ambiguous is held back for one confirmation, because an invoice
+    register loaded as a sales export would quietly become the authoritative
+    source for the filed figure.
+    """
     conn = db()
-    source_kind = SourceKind(kind)
     staging_dir().mkdir(parents=True, exist_ok=True)
 
-    suffix = Path(file.filename or "upload.csv").suffix or ".csv"
-    handle, staged_path = tempfile.mkstemp(dir=staging_dir(), suffix=suffix)
-    with os.fdopen(handle, "wb") as out:
-        shutil.copyfileobj(file.file, out)
-    staged = Path(staged_path)
+    imported: list[dict] = []
+    pending: list[dict] = []
+    failed: list[dict] = []
 
-    try:
-        preview = preview_file(conn, staged, source_kind)
-    except ValueError as exc:
-        staged.unlink(missing_ok=True)
-        return render(
-            request, "import.html", conn=conn, nav="import",
-            documents=list_documents(conn),
-            kinds=[SourceKind.SALES_EXPORT, SourceKind.INVOICE,
-                   SourceKind.BUILD_SHEET, SourceKind.DATASHEET],
-            demo_available=DEMO_DIR.is_dir(), error=str(exc),
-        )
+    for upload in files:
+        original = upload.filename or "upload.csv"
+        suffix = Path(original).suffix or ".csv"
+        handle, staged_path = tempfile.mkstemp(dir=staging_dir(), suffix=suffix)
+        with os.fdopen(handle, "wb") as out:
+            shutil.copyfileobj(upload.file, out)
+        staged = Path(staged_path)
+
+        try:
+            headers = _headers_of_file(staged)
+            classified = classify(headers, original)
+            preview = preview_file(conn, staged, classified.kind)
+        except ValueError as exc:
+            staged.unlink(missing_ok=True)
+            failed.append({"name": original, "why": str(exc)})
+            continue
+
+        if preview.already_imported:
+            staged.unlink(missing_ok=True)
+            imported.append({
+                "name": original, "kind": classified.kind, "rows": preview.row_count,
+                "note": "already loaded - identical bytes, so nothing changed",
+            })
+            continue
+
+        if can_import_unattended(preview.mapping, classified):
+            try:
+                _load_staged(conn, staged, classified.kind, preview.mapping.as_dict(),
+                             original)
+                imported.append({
+                    "name": original, "kind": classified.kind,
+                    "rows": preview.row_count, "note": classified.reason,
+                })
+            except (MappingIncomplete, ValueError) as exc:
+                failed.append({"name": original, "why": str(exc)})
+            finally:
+                staged.unlink(missing_ok=True)
+        else:
+            (staged.with_suffix(staged.suffix + ".meta")).write_text(
+                dumps({"original": original, "kind": classified.kind.value,
+                       "reason": classified.reason}),
+                encoding="utf-8",
+            )
+            pending.append({"name": original, "staged": staged.name,
+                            "kind": classified.kind, "reason": classified.reason})
+
+    if pending:
+        return RedirectResponse("/import/confirm", status_code=303)
 
     return render(
-        request,
-        "import_mapping.html",
-        conn=conn,
-        nav="import",
-        preview=preview,
-        original_name=file.filename or staged.name,
-        staged=staged.name,
-        required=REQUIRED[source_kind],
-        optional=OPTIONAL[source_kind],
-        fields=list(CANONICAL_FIELDS),
+        request, "import.html", conn=conn, nav="import",
+        documents=list_documents(conn),
+        kinds=[SourceKind.SALES_EXPORT, SourceKind.INVOICE,
+               SourceKind.BUILD_SHEET, SourceKind.DATASHEET],
+        demo_available=DEMO_DIR.is_dir(),
+        imported=imported, failed=failed,
+        periods=periods_in_data(conn),
+    )
+
+
+def _headers_of_file(path: Path) -> list[str]:
+    from ..ingest.readers import read_tabular
+
+    read = read_tabular(path)
+    seen: list[str] = []
+    for row in read.rows[:5]:
+        for key in row:
+            if key != "_row_number" and key not in seen:
+                seen.append(key)
+    return seen
+
+
+def _load_staged(conn, staged: Path, kind: SourceKind, mapping: dict,
+                 original: str) -> None:
+    """Copy the file somewhere permanent, then load it.
+
+    The file is kept because the audit pack cites its hash: a figure whose
+    source bytes have been thrown away cannot be defended.
+    """
+    kept = docs_dir() / f"{kind.value.lower()}_{original}"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(staged, kept)
+
+    if kind is SourceKind.DATASHEET:
+        load_master(conn, kept)
+    elif kind is SourceKind.BUILD_SHEET:
+        load_production(conn, kept, mapping=mapping or None, remember=True)
+    else:
+        system = (SourceSystem.INVOICE if kind is SourceKind.INVOICE
+                  else SourceSystem.SALES)
+        load_lines(conn, kept, kind, system, mapping=mapping or None, remember=True)
+    if mapping:
+        save_mapping(conn, kind, mapping)
+
+
+@app.get("/import/confirm", response_class=HTMLResponse)
+def import_confirm(request: Request):
+    """Show the oldest file that could not be imported unattended."""
+    conn = db()
+    metas = sorted(staging_dir().glob("*.meta"), key=lambda p: p.stat().st_mtime)
+    if not metas:
+        return RedirectResponse("/import", status_code=303)
+
+    meta_path = metas[0]
+    meta = loads(meta_path.read_text(encoding="utf-8")) or {}
+    staged = meta_path.with_suffix("")
+    if not staged.is_file():
+        meta_path.unlink(missing_ok=True)
+        return RedirectResponse("/import/confirm", status_code=303)
+
+    source_kind = SourceKind(meta.get("kind", "SALES_EXPORT"))
+    preview = preview_file(conn, staged, source_kind)
+    return render(
+        request, "import_mapping.html", conn=conn, nav="import",
+        preview=preview, original_name=meta.get("original", staged.name),
+        staged=staged.name, required=REQUIRED[source_kind],
+        optional=OPTIONAL[source_kind], fields=list(CANONICAL_FIELDS),
+        detection_reason=meta.get("reason"),
+        kinds=[SourceKind.SALES_EXPORT, SourceKind.INVOICE,
+               SourceKind.BUILD_SHEET, SourceKind.DATASHEET],
+        remaining=len(metas) - 1,
     )
 
 
@@ -478,7 +591,9 @@ async def import_commit(request: Request):
     source_kind = SourceKind(str(form.get("kind")))
     original = str(form.get("original_name") or staged.name)
 
+    meta_path = staged.with_suffix(staged.suffix + ".meta")
     if not staged.is_file():
+        meta_path.unlink(missing_ok=True)
         return RedirectResponse("/import", status_code=303)
 
     mapping = {
@@ -516,8 +631,12 @@ async def import_commit(request: Request):
         )
     finally:
         staged.unlink(missing_ok=True)
+        meta_path.unlink(missing_ok=True)
 
-    return RedirectResponse("/import", status_code=303)
+    remaining = list(staging_dir().glob("*.meta"))
+    return RedirectResponse(
+        "/import/confirm" if remaining else "/import", status_code=303
+    )
 
 
 @app.post("/import/demo")
@@ -690,6 +809,77 @@ def calendar_screen(request: Request):
         deadlines=filing_calendar.calendar(conn),
         today=_dt.date.today(),
     )
+
+
+# --- Residual health (phase two) -----------------------------------------
+
+
+@app.get("/health", response_class=HTMLResponse)
+def health_screen(request: Request):
+    conn = db()
+    try:
+        model = load_model()
+        error = None
+    except ModelUnavailable as exc:
+        model, error = None, str(exc)
+    samples = sorted(p.name for p in _sample_dir().glob("*.csv"))
+    return render(
+        request, "health.html", conn=conn, nav="health",
+        model=model, model_error=error, samples=samples, result=None,
+    )
+
+
+def _sample_dir() -> Path:
+    return HERE.parents[2] / "data" / "health" / "samples"
+
+
+def _render_estimate(request, conn, log, source_name: str):
+    model = load_model()
+    result = estimate_soh(
+        log.voltage_v, log.current_a, log.temperature_c, log.time_s, model
+    )
+    samples = sorted(p.name for p in _sample_dir().glob("*.csv"))
+    return render(
+        request, "health.html", conn=conn, nav="health",
+        model=model, model_error=None, samples=samples,
+        result=result, log=log, source_name=source_name,
+        unreadable=(result is None),
+    )
+
+
+@app.post("/health/estimate", response_class=HTMLResponse)
+async def health_estimate(request: Request, file: UploadFile = File(...)):
+    conn = db()
+    staging_dir().mkdir(parents=True, exist_ok=True)
+    handle, staged_path = tempfile.mkstemp(dir=staging_dir(), suffix=".csv")
+    with os.fdopen(handle, "wb") as out:
+        shutil.copyfileobj(file.file, out)
+    staged = Path(staged_path)
+    try:
+        log = read_log(staged)
+    except (LogUnreadable, ValueError) as exc:
+        samples = sorted(p.name for p in _sample_dir().glob("*.csv"))
+        try:
+            model = load_model()
+        except ModelUnavailable:
+            model = None
+        return render(
+            request, "health.html", conn=conn, nav="health", model=model,
+            model_error=None, samples=samples, result=None,
+            log_error=str(exc), source_name=file.filename,
+        )
+    finally:
+        staged.unlink(missing_ok=True)
+    return _render_estimate(request, conn, log, file.filename or "uploaded log")
+
+
+@app.post("/health/sample", response_class=HTMLResponse)
+def health_sample(request: Request, name: str = Form(...)):
+    conn = db()
+    path = _sample_dir() / Path(name).name
+    if not path.is_file():
+        return render(request, "missing.html", conn=conn, what=f"sample {name}")
+    return _render_estimate(request, conn, read_log(path), path.name)
 
 
 # --- Entry point ----------------------------------------------------------

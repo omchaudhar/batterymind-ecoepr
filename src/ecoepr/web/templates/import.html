@@ -15,31 +15,43 @@ nothing is uploaded anywhere.</p>
 <div class="notice bad"><strong>Could not load that file.</strong> {{ error }}</div>
 {% endif %}
 
+{% if imported %}
+<div class="notice good">
+  <strong>Loaded {{ imported|length }} file(s) without asking.</strong>
+  <ul style="margin:6px 0 0;padding-left:18px">
+  {% for f in imported %}
+    <li><span class="mono">{{ f.name }}</span> → {{ f.kind.value }}
+      {% if f.rows %}· {{ f.rows }} rows{% endif %}
+      <span class="faint">· {{ f.note }}</span></li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if failed %}
+<div class="notice bad">
+  <strong>{{ failed|length }} file(s) could not be read.</strong>
+  <ul style="margin:6px 0 0;padding-left:18px">
+  {% for f in failed %}<li><span class="mono">{{ f.name }}</span> — {{ f.why }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
 <div class="row">
 <div>
-<h2>Add a file</h2>
+<h2>Add files</h2>
 <div class="panel">
   <form method="post" action="/import/upload" enctype="multipart/form-data">
-    <div class="grid-form">
-      <div>
-        <label for="kind">What is this file?</label>
-        <select name="kind" id="kind">
-          <option value="SALES_EXPORT">Sales export — what was sold</option>
-          <option value="INVOICE">Invoice register — the cross-check</option>
-          <option value="BUILD_SHEET">Build sheet — what was produced</option>
-          <option value="DATASHEET">Product list — seeds the battery master</option>
-        </select>
-      </div>
-      <div>
-        <label for="file">CSV or XLSX</label>
-        <input type="file" name="file" id="file" accept=".csv,.xlsx,.xlsm" required>
-      </div>
-    </div>
-    <button class="primary" type="submit" style="margin-top:12px">Read it</button>
+    <label for="files">Drop in all of them at once — CSV or XLSX</label>
+    <input type="file" name="files" id="files" accept=".csv,.xlsx,.xlsm"
+           multiple required>
+    <button class="primary" type="submit" style="margin-top:12px">Read them</button>
   </form>
   <p class="muted" style="font-size:12px;margin-bottom:0">
-    You will see the columns it found and the mapping proposed, and confirm
-    before anything is loaded.
+    You are not asked what each file is. It is worked out from the columns and
+    the filename, and anything certain loads straight away. You are only
+    stopped where a wrong guess would matter — an invoice register taken for a
+    sales export would quietly become the source of your filed figure.
   </p>
 </div>
 
@@ -81,7 +93,21 @@ nothing is uploaded anywhere.</p>
 </div>
 <p class="sub">Re-importing the same bytes is a no-op: a document is identified
 by its content hash, so loading it twice cannot double-count its lines.</p>
+{% if periods %}
+<form method="post" action="/reconcile" class="inline-form">
+  <div style="min-width:210px">
+    <label for="period">Reconcile</label>
+    <select name="period" id="period">
+      {% for p in periods %}
+      <option value="{{ p.period }}">{{ p.label }} — {{ p.line_count }} lines</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="primary" type="submit">Reconcile now</button>
+</form>
+{% else %}
 <a class="btn primary" href="/">Reconcile a quarter →</a>
+{% endif %}
 {% else %}
 <div class="panel"><p class="muted" style="margin:0">Nothing loaded yet.</p></div>
 {% endif %}
