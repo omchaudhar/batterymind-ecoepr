@@ -95,3 +95,22 @@ def test_next_due_skips_what_is_already_filed():
     first = cal.next_due(conn, as_of=_dt.date(2026, 10, 25))
     assert first is not None
     assert first.status != cal.FILED
+
+
+def test_next_due_follows_the_quarter_being_worked_on():
+    """A fresh install has every past quarter unfiled. Surfacing the oldest
+    one puts a 2025 deadline in front of someone filing 2026Q2, and a badge
+    that is always wrong is a badge people stop reading."""
+    conn = connect(":memory:")
+    due = cal.next_due(
+        conn, as_of=_dt.date(2026, 10, 25), financial_year=2026, quarter=2
+    )
+    assert due is not None
+    assert due.period == "2026Q2"
+
+
+def test_next_due_falls_back_to_the_soonest_still_ahead():
+    conn = connect(":memory:")
+    due = cal.next_due(conn, as_of=_dt.date(2026, 10, 25))
+    assert due is not None
+    assert due.days_left >= 0, "an overdue 2025 period is not what to show"

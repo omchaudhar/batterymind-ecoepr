@@ -170,28 +170,104 @@ templates.env.globals["METHOD_VERSION"] = METHOD_VERSION
 templates.env.globals["RULES"] = RULES
 
 
+#: Which top-level section each page belongs to. Four sections, because the
+#: job has three beats - get the data in, fix what is wrong, file it - and the
+#: health score serves a different buyer. Everything else is a step inside
+#: one of them.
+_SECTION_OF: dict[str, str] = {
+    "import": "data",
+    "master": "data",
+    "resolve": "review",
+    "exceptions": "review",
+    "reconciliation": "quarter",
+    "audit": "quarter",
+    "calendar": "quarter",
+    "health": "health",
+}
+
+
 def render(request: Request, template: str, **context) -> HTMLResponse:
     conn = context.pop("conn", None)
     nav = context.setdefault("nav", "")
     context.setdefault("DATA_DIR", str(data_dir()))
+    context["section"] = _SECTION_OF.get(nav, "")
+
     if conn is not None:
-        context.setdefault("open_blockers", _open_blocker_count(conn))
-        context.setdefault("queue_size", _queue_size(conn))
-    return templates.TemplateResponse(
-        request, template, {"nav": nav, **context}
-    )
+        counts = _chrome_counts(conn)
+        context.setdefault("open_blockers", counts["blockers"])
+        context.setdefault("queue_size", counts["unresolved"])
+        context.setdefault("decisions", counts["decisions"])
+        context.setdefault("next_due", counts["next_due"])
+        context.setdefault("subnav", _subnav(nav, counts))
+
+    return templates.TemplateResponse(request, template, context)
 
 
-def _open_blocker_count(conn: sqlite3.Connection) -> int:
+def _chrome_counts(conn: sqlite3.Connection) -> dict:
+    """The few numbers the chrome needs on every page."""
     run = persist.latest_run(conn)
-    return run["open_blockers"] if run else 0
-
-
-def _queue_size(conn: sqlite3.Connection) -> int:
+    blockers = run["open_blockers"] if run else 0
     try:
-        return len(_resolve_queue(conn)[0])
-    except Exception:  # an empty or half-loaded database must not break the nav
-        return 0
+        unresolved = len(_resolve_queue(conn)[0])
+    except Exception:
+        unresolved = 0  # a half-loaded database must not break the navigation
+    open_exceptions = 0
+    if run:
+        open_exceptions = sum(
+            1
+            for e in persist.get_exceptions(conn, run["run_id"])
+            if e.status is ExceptionStatus.OPEN
+        )
+    try:
+        # Track the quarter being worked on, so the badge is about the job in
+        # hand rather than the oldest unfiled period in the database.
+        due = filing_calendar.next_due(
+            conn,
+            financial_year=run["financial_year"] if run else None,
+            quarter=run["quarter"] if run else None,
+        )
+    except Exception:
+        due = None
+    return {
+        "run": run,
+        "blockers": blockers,
+        "unresolved": unresolved,
+        "open_exceptions": open_exceptions,
+        "decisions": unresolved + open_exceptions,
+        "documents": len(list_documents(conn)),
+        "skus": len(repo.list_masters(conn)),
+        "next_due": due,
+    }
+
+
+def _subnav(nav: str, counts: dict) -> list[dict]:
+    section = _SECTION_OF.get(nav, "")
+    run = counts["run"]
+    if section == "data":
+        return [
+            {"href": "/import", "label": "Files", "on": nav == "import",
+             "count": counts["documents"]},
+            {"href": "/master", "label": "Battery master", "on": nav == "master",
+             "count": counts["skus"]},
+        ]
+    if section == "review":
+        return [
+            {"href": "/resolve", "label": "Unknown codes", "on": nav == "resolve",
+             "count": counts["unresolved"]},
+            {"href": "/exceptions", "label": "Exceptions", "on": nav == "exceptions",
+             "count": counts["open_exceptions"]},
+        ]
+    if section == "quarter" and run:
+        run_id = run["run_id"]
+        return [
+            {"href": f"/run/{run_id}", "label": "The figure",
+             "on": nav == "reconciliation", "count": 0},
+            {"href": f"/run/{run_id}/audit", "label": "Audit pack",
+             "on": nav == "audit", "count": 0},
+            {"href": "/calendar", "label": "Filing calendar",
+             "on": nav == "calendar", "count": 0},
+        ]
+    return []
 
 
 def periods_in_data(conn: sqlite3.Connection) -> list[dict]:
@@ -416,6 +492,23 @@ def resolve_exception(
         conn, exception_id, ExceptionStatus(status), note.strip() or None
     )
     return RedirectResponse(f"/run/{run_id}/exceptions", status_code=303)
+
+
+@app.get("/data")
+def data_section():
+    """The Data section opens on files; the battery master is a sub-tab."""
+    return RedirectResponse("/import", status_code=303)
+
+
+@app.get("/review")
+def review_section():
+    """Review opens wherever the work is: unknown codes first, since nothing
+    downstream is right until a product code resolves."""
+    conn = db()
+    queue, _ = _resolve_queue(conn)
+    if queue:
+        return RedirectResponse("/resolve", status_code=303)
+    return RedirectResponse("/exceptions", status_code=303)
 
 
 # --- 1. Import ------------------------------------------------------------

@@ -184,10 +184,35 @@ def calendar(
 
 
 def next_due(
-    conn: sqlite3.Connection, as_of: _dt.date | None = None
+    conn: sqlite3.Connection,
+    as_of: _dt.date | None = None,
+    financial_year: int | None = None,
+    quarter: int | None = None,
 ) -> Deadline | None:
-    """The soonest deadline not already filed."""
-    for deadline in calendar(conn, as_of=as_of):
-        if deadline.status != FILED:
-            return deadline
-    return None
+    """The deadline worth putting in front of the user.
+
+    Not simply the oldest unfiled one. A fresh install has every past quarter
+    unfiled, so that rule surfaces a 2025 deadline nobody is working on and
+    the badge becomes noise the user learns to ignore.
+
+    So: the deadline for the period being worked on, if there is one, and
+    otherwise the soonest that has not yet gone by. A long-past deadline is
+    only shown when nothing else applies.
+    """
+    deadlines = calendar(conn, as_of=as_of)
+    if not deadlines:
+        return None
+
+    if financial_year is not None and quarter is not None:
+        for deadline in deadlines:
+            if (
+                deadline.financial_year == financial_year
+                and deadline.quarter == quarter
+            ):
+                return deadline
+
+    unfiled = [d for d in deadlines if d.status != FILED]
+    if not unfiled:
+        return None
+    ahead = [d for d in unfiled if d.days_left >= 0]
+    return ahead[0] if ahead else unfiled[-1]

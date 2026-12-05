@@ -8,18 +8,37 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">EcoEPR <span>{{ METHOD_VERSION }}</span></div>
+  <a class="brand" href="/">EcoEPR</a>
+  {#
+     Four sections, not eight tabs. The job has three beats - get the data in,
+     fix what is wrong, file it - and the health score is a different product
+     for a different buyer. Everything else is a step inside one of those,
+     reached by a sub-tab, so the top level stays something a person can hold
+     in their head.
+  #}
   <nav class="tabs">
-    <a href="/import" class="{{ 'on' if nav == 'import' }}">Import</a>
-    <a href="/master" class="{{ 'on' if nav == 'master' }}">Battery master</a>
-    <a href="/resolve" class="{{ 'on' if nav == 'resolve' }}">Resolve{% if queue_size %}<span class="count">{{ queue_size }}</span>{% endif %}</a>
-    <a href="/" class="{{ 'on' if nav == 'reconciliation' }}">Reconciliation</a>
-    <a href="/exceptions" class="{{ 'on' if nav == 'exceptions' }}">Exceptions{% if open_blockers %}<span class="count">{{ open_blockers }}</span>{% endif %}</a>
-    <a href="/audit" class="{{ 'on' if nav == 'audit' }}">Audit pack</a>
-    <a href="/health" class="{{ 'on' if nav == 'health' }}">Health score</a>
-    <a href="/calendar" class="{{ 'on' if nav == 'calendar' }}">Calendar</a>
+    <a href="/data" class="{{ 'on' if section == 'data' }}">Data</a>
+    <a href="/review" class="{{ 'on' if section == 'review' }}">Review{% if decisions %}<span class="count">{{ decisions }}</span>{% endif %}</a>
+    <a href="/" class="{{ 'on' if section == 'quarter' }}">Quarter</a>
+    <a href="/health" class="{{ 'on' if section == 'health' }}">Health</a>
   </nav>
+  {% if next_due %}
+  <div class="due {{ next_due.status }}" title="Derived placeholder date — not confirmed against CPCB">
+    {% if next_due.status == 'filed' %}{{ next_due.period }} filed
+    {% elif next_due.days_left >= 0 %}{{ next_due.period }} due in {{ next_due.days_left }} days
+    {% else %}{{ next_due.period }} {{ -next_due.days_left }} days overdue{% endif %}
+  </div>
+  {% endif %}
 </header>
+
+{% if subnav %}
+<nav class="subtabs">
+  {% for item in subnav %}
+  <a href="{{ item.href }}" class="{{ 'on' if item.on }}">{{ item.label }}{% if item.count %}<span class="n">{{ item.count }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
 <main>
 {% block body %}{% endblock %}
 </main>

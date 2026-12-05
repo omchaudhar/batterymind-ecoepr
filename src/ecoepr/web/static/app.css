@@ -272,3 +272,58 @@ footer.foot {
 footer.foot .local { color: var(--accent); font-weight: 600; }
 
 details.deriv summary { cursor: pointer; font-size: 13px; padding: 6px 0; }
+
+/* --- Section navigation ------------------------------------------------ */
+
+.brand { color: var(--ink); }
+.brand:hover { text-decoration: none; }
+
+nav.tabs a { padding: 14px 14px 11px; font-size: 13.5px; }
+
+.due {
+  font-size: 12px; padding: 4px 11px; border-radius: 20px; white-space: nowrap;
+  border: 1px solid var(--line); color: var(--ink-soft);
+}
+.due.overdue { background: var(--blocker-bg); color: var(--blocker); border-color: transparent; }
+.due.imminent { background: var(--warning-bg); color: var(--warning); border-color: transparent; }
+.due.filed { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+nav.subtabs {
+  display: flex; gap: 18px; padding: 0 24px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+nav.subtabs a {
+  padding: 9px 0 8px; font-size: 13px; color: var(--ink-soft);
+  border-bottom: 2px solid transparent;
+}
+nav.subtabs a:hover { color: var(--ink); text-decoration: none; }
+nav.subtabs a.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 550; }
+nav.subtabs .n {
+  margin-left: 5px; font-size: 11px; color: var(--ink-faint);
+  background: var(--line-soft); border-radius: 8px; padding: 0 5px;
+}
+
+/* The one number the whole product exists to produce. */
+.headline { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.headline .big {
+  font-size: 40px; font-weight: 600; letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+.headline .unit { font-size: 17px; color: var(--ink-soft); font-weight: 400; }
+
+.steps { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin: 0 0 20px; }
+.step {
+  display: block; padding: 14px 16px; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--panel); color: inherit;
+}
+.step:hover { border-color: var(--accent); text-decoration: none; }
+.step .n {
+  font-size: 11px; font-weight: 700; color: var(--ink-faint);
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+.step .what { font-weight: 600; margin: 3px 0 2px; }
+.step .how { font-size: 12.5px; color: var(--ink-soft); }
+.step.done { border-color: var(--accent); }
+.step.done .n { color: var(--accent); }
+.step.blocked { border-color: var(--blocker); }
+.step.blocked .n { color: var(--blocker); }

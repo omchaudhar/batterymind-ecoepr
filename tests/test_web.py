@@ -31,6 +31,15 @@ def loaded(client):
     return client
 
 
+def _run_id(client) -> str:
+    """The current run, taken from where the home page lands.
+
+    Scraping the first "/run/" out of the HTML used to work and was brittle:
+    it broke the moment a navigation link appeared above the content.
+    """
+    return client.get("/", follow_redirects=True).url.path.split("/run/")[1].split("/")[0]
+
+
 @pytest.fixture
 def reconciled(loaded):
     """A client with a saved run."""
@@ -272,9 +281,7 @@ def test_a_run_with_open_blockers_cannot_be_marked_final(reconciled):
 
 def test_every_figure_links_to_its_working(reconciled):
     """PRD acceptance criterion 2, first half."""
-    page = reconciled.get("/", follow_redirects=True)
-    run_id = page.text.split("/run/")[1].split("/")[0]
-    category = reconciled.get(f"/run/{run_id}/category/EV")
+    category = reconciled.get(f"/run/{_run_id(reconciled)}/category/EV")
     assert category.status_code == 200
     assert "How this number was made" in category.text
     assert "By SKU" in category.text
@@ -283,9 +290,7 @@ def test_every_figure_links_to_its_working(reconciled):
 
 def test_every_row_links_to_its_source_document(reconciled):
     """PRD acceptance criterion 2, second half."""
-    page = reconciled.get("/", follow_redirects=True)
-    run_id = page.text.split("/run/")[1].split("/")[0]
-    category = reconciled.get(f"/run/{run_id}/category/EV")
+    category = reconciled.get(f"/run/{_run_id(reconciled)}/category/EV")
     line_key = category.text.split('href="/line/')[1].split('"')[0]
 
     line = reconciled.get(f"/line/{line_key}")
@@ -343,8 +348,7 @@ def test_resolving_an_exception_keeps_the_note(reconciled):
 
 
 def test_the_exception_filters_work(reconciled):
-    page = reconciled.get("/exceptions", follow_redirects=True)
-    run_id = page.url.path.split("/")[2]
+    run_id = _run_id(reconciled)
     for show in ("all", "open", "blockers"):
         assert (
             reconciled.get(f"/run/{run_id}/exceptions?show={show}").status_code == 200
@@ -498,9 +502,7 @@ def test_the_audit_pack_is_self_contained(reconciled):
 
 
 def test_the_audit_zip_carries_the_same_content_as_csvs(reconciled):
-    page = reconciled.get("/", follow_redirects=True)
-    run_id = page.text.split("/run/")[1].split("/")[0]
-    response = reconciled.get(f"/run/{run_id}/audit.zip")
+    response = reconciled.get(f"/run/{_run_id(reconciled)}/audit.zip")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/zip"
 

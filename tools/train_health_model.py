@@ -69,7 +69,9 @@ def leave_one_cell_out(frame: pd.DataFrame, columns: list[str], kind: str) -> di
 
     X = frame[columns].to_numpy(float)
     y = frame["soh"].to_numpy(float)
-    groups = frame["cell"].to_numpy()
+    # Qualify the cell id with its dataset, so two cells that happen to share
+    # a name in different corpora are not treated as one group.
+    groups = (frame["dataset"] + "/" + frame["cell"]).to_numpy()
 
     predictions = np.zeros_like(y)
     per_cell: dict[str, dict] = {}
@@ -81,6 +83,41 @@ def leave_one_cell_out(frame: pd.DataFrame, columns: list[str], kind: str) -> di
         per_cell[held] = metrics(y[test_idx], predictions[test_idx])
     overall = metrics(y, predictions)
     overall["per_cell"] = per_cell
+    return overall
+
+
+def leave_one_dataset_out(frame: pd.DataFrame, columns: list[str], kind: str) -> dict | None:
+    """Train on every dataset but one, predict the one held out.
+
+    This is the question the product actually faces. Leave-one-cell-out holds
+    out a cell of the *same* chemistry, format and test rig; a producer's pack
+    shares none of those. Holding out a whole dataset is the closest a public
+    corpus gets to asking "what happens on a battery unlike the ones we
+    trained on", and the gap between this number and the cell-wise one is the
+    honest size of the extrapolation risk.
+    """
+    from sklearn.model_selection import LeaveOneGroupOut
+
+    if frame["dataset"].nunique() < 2:
+        return None
+
+    X = frame[columns].to_numpy(float)
+    y = frame["soh"].to_numpy(float)
+    groups = frame["dataset"].to_numpy()
+
+    predictions = np.zeros_like(y)
+    per_dataset: dict[str, dict] = {}
+    for train_idx, test_idx in LeaveOneGroupOut().split(X, y, groups):
+        pipe = build(kind)
+        pipe.fit(X[train_idx], y[train_idx])
+        predictions[test_idx] = pipe.predict(X[test_idx])
+        held = str(groups[test_idx][0])
+        stats = metrics(y[test_idx], predictions[test_idx])
+        stats["n"] = int(len(test_idx))
+        stats["trained_on"] = sorted(set(groups[train_idx].tolist()))
+        per_dataset[held] = stats
+    overall = metrics(y, predictions)
+    overall["per_dataset"] = per_dataset
     return overall
 
 
@@ -101,7 +138,7 @@ def baseline(frame: pd.DataFrame) -> dict:
     from sklearn.model_selection import LeaveOneGroupOut
 
     y = frame["soh"].to_numpy(float)
-    groups = frame["cell"].to_numpy()
+    groups = (frame["dataset"] + "/" + frame["cell"]).to_numpy()
     predictions = np.zeros_like(y)
     for train_idx, test_idx in LeaveOneGroupOut().split(y.reshape(-1, 1), y, groups):
         predictions[test_idx] = y[train_idx].mean()
@@ -174,6 +211,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  (+cycle index)     leave-one-cell-out MAE {with_age['mae_pp']:.2f} pp"
           "   <- not used: a returned pack has no known history")
 
+    lodo = leave_one_dataset_out(frame, columns, "gradient_boosting")
+    if lodo:
+        print("\n  leave-one-DATASET-out (the honest transfer test):")
+        for name, stats in sorted(lodo["per_dataset"].items()):
+            print(f"    held out {name:<10} MAE {stats['mae_pp']:>6.2f} pp  "
+                  f"R2 {stats['r2']:>7.3f}   (n={stats['n']}, "
+                  f"trained on {', '.join(stats['trained_on'])})")
+        print(f"    overall                MAE {lodo['mae_pp']:.2f} pp")
+
     chosen = min(results, key=lambda k: results[k]["loco"]["mae_pp"])
     print(f"\n  chosen: {chosen}")
 
@@ -182,10 +228,14 @@ def main(argv: list[str] | None = None) -> int:
         "dataset": "NASA PCoE Li-ion Battery Aging (Saha & Goebel, 2007)",
         "rows": int(len(frame)),
         "cells": sorted(frame["cell"].unique().tolist()),
+        "datasets": sorted(frame["dataset"].unique().tolist()),
         "validation": "leave-one-cell-out",
         "training": {
-            "chemistry": "LCO 18650, 2.0 Ah rated",
+            "chemistry": " + ".join(sorted(frame["chemistry"].unique().tolist())),
             "ambient_c": float(frame["ambient_c"].median()),
+            "ambient_range_c": [
+                float(frame["ambient_c"].min()), float(frame["ambient_c"].max())
+            ],
             "soh_range_pct": [
                 round(frame["soh"].min() * 100, 1),
                 round(frame["soh"].max() * 100, 1),
@@ -200,6 +250,9 @@ def main(argv: list[str] | None = None) -> int:
             "random_split_mae_pp": results[chosen]["random"]["mae_pp"],
             "baseline_mae_pp": base["mae_pp"],
             "with_cycle_index_mae_pp": with_age["mae_pp"],
+            "lodo_mae_pp": lodo["mae_pp"] if lodo else None,
+            "lodo_r2": lodo["r2"] if lodo else None,
+            "lodo_per_dataset": lodo["per_dataset"] if lodo else None,
         },
     }
 
@@ -212,12 +265,12 @@ def main(argv: list[str] | None = None) -> int:
     out.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"  model -> {out}  ({out.stat().st_size / 1024:.0f} KB)")
 
-    _write_card(Path(args.card), chosen, metadata, results, base, with_age)
+    _write_card(Path(args.card), chosen, metadata, results, base, with_age, lodo)
     print(f"  card  -> {args.card}")
     return 0
 
 
-def _write_card(path: Path, chosen, metadata, results, base, with_age) -> None:
+def _write_card(path: Path, chosen, metadata, results, base, with_age, lodo=None) -> None:
     m = metadata["metrics"]
     per_cell = "".join(
         f"| {cell} | {vals['mae_pp']:.2f} | {vals['rmse_pp']:.2f} | "
