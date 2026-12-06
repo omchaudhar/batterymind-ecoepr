@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Using EcoEPR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --ground:#0d1210; --raised:#141b18; --surface:#1a2320;
+  --ink:#eef2ee; --ink-soft:#9eaca3; --ink-faint:#6b7a71;
+  --rule:#263330; --rule-soft:#1d2724;
+  --lime:#a9ce4a; --lime-dim:#7fa032; --lime-bg:#1c2714;
+  --warn:#e0ac54; --warn-bg:#2e2611;
+  --crit:#ef8f84; --crit-bg:#2e1a18;
+  --info:#8fb6c9; --info-bg:#16242b;
+  --display:"Archivo",-apple-system,BlinkMacSystemFont,sans-serif;
+  --text:"Source Serif 4",Georgia,serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{overflow-x:hidden}
+body{margin:0;background:var(--ground);color:var(--ink);
+  font:400 17px/1.68 var(--text);-webkit-font-smoothing:antialiased}
+.wrap{max-width:860px;margin:0 auto;padding:0 24px}
+a{color:var(--lime);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+
+.nav{position:sticky;top:0;z-index:20;background:rgba(13,18,16,.94);
+  backdrop-filter:blur(8px);border-bottom:1px solid var(--rule)}
+.nav .wrap{display:flex;align-items:center;gap:20px;min-height:58px}
+.logo{font:800 17px/1 var(--display);letter-spacing:-.03em;color:var(--ink);
+  text-decoration:none}
+.logo span{color:var(--lime)}
+.nav .right{margin-left:auto;display:flex;gap:18px}
+.nav .right a{font:500 14px/1 var(--display);color:var(--ink-soft);text-decoration:none}
+.nav .right a:hover{color:var(--ink)}
+
+header.top{padding:58px 0 34px;border-bottom:1px solid var(--rule)}
+h1{font:800 clamp(32px,5.4vw,50px)/1.06 var(--display);letter-spacing:-.035em;
+  margin:0 0 18px;max-width:17ch;text-wrap:balance}
+.lede{font-size:19px;color:var(--ink-soft);max-width:62ch;margin:0}
+
+nav.toc{padding:26px 0;border-bottom:1px solid var(--rule)}
+nav.toc ol{list-style:none;padding:0;margin:0;display:grid;gap:9px;
+  grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
+nav.toc a{font:500 14.5px/1.4 var(--display);text-decoration:none;color:var(--ink-soft)}
+nav.toc a:hover{color:var(--lime)}
+nav.toc .n{color:var(--lime-dim);font-family:var(--mono);font-size:12px;margin-right:7px}
+
+section{padding:52px 0;border-bottom:1px solid var(--rule)}
+h2{font:700 clamp(23px,3.4vw,32px)/1.16 var(--display);letter-spacing:-.03em;
+  margin:0 0 8px;max-width:24ch;text-wrap:balance}
+h2 .n{display:block;font:500 12px/1 var(--mono);letter-spacing:.12em;
+  color:var(--lime-dim);margin-bottom:12px}
+h3{font:600 18px/1.3 var(--display);letter-spacing:-.015em;margin:30px 0 8px}
+h4{font:600 15px/1.35 var(--display);margin:22px 0 6px}
+p{margin:0 0 15px;max-width:68ch}
+.muted{color:var(--ink-soft)}
+.small{font-size:15px}
+ul,ol.steps{max-width:68ch}
+li{margin-bottom:9px}
+code,.mono{font-family:var(--mono);font-size:13.5px}
+code{background:var(--surface);padding:2px 5px;border-radius:2px}
+.cmd{display:block;background:var(--raised);border:1px solid var(--rule);
+  border-radius:3px;padding:12px 15px;margin:10px 0;overflow-x:auto;
+  white-space:pre;font-family:var(--mono);font-size:13.5px;color:var(--ink)}
+
+.scroll{overflow-x:auto;margin:18px 0}
+table{border-collapse:collapse;width:100%;font-family:var(--display);font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-size:11px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--ink-faint);font-weight:600;border-bottom:1px solid var(--rule);white-space:nowrap}
+tr.grp td{background:var(--surface);font:600 12px/1 var(--mono);letter-spacing:.1em;
+  color:var(--lime);padding:9px 12px}
+td.mono{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.sev{display:inline-block;font:600 10.5px/1 var(--display);letter-spacing:.06em;
+  text-transform:uppercase;padding:5px 8px;border-radius:2px;white-space:nowrap}
+.sev.BLOCKER{background:var(--crit-bg);color:var(--crit)}
+.sev.WARNING{background:var(--warn-bg);color:var(--warn)}
+.sev.INFO{background:var(--info-bg);color:var(--info)}
+.sev.runtime{background:var(--surface);color:var(--ink-soft)}
+.added{font:500 9.5px/1 var(--display);letter-spacing:.07em;text-transform:uppercase;
+  color:var(--ink-faint);border:1px solid var(--rule);border-radius:2px;padding:3px 5px;
+  margin-left:5px}
+
+.box{border-left:3px solid var(--lime);background:var(--lime-bg);padding:15px 19px;
+  border-radius:0 3px 3px 0;margin:20px 0;font-size:16px}
+.box.warn{border-left-color:var(--warn);background:var(--warn-bg)}
+.box.crit{border-left-color:var(--crit);background:var(--crit-bg)}
+.box strong{color:var(--lime)}
+.box.warn strong{color:var(--warn)}
+.box.crit strong{color:var(--crit)}
+
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:20px 0}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 18px 44px}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;
+  width:28px;height:28px;border-radius:50%;border:1px solid var(--lime);
+  color:var(--lime);font:600 13px/26px var(--display);text-align:center}
+ol.steps h4{margin:3px 0 5px}
+
+dl.terms{margin:16px 0}
+dl.terms dt{font:600 15px/1.4 var(--display);color:var(--ink);margin-top:14px}
+dl.terms dd{margin:3px 0 0;color:var(--ink-soft);font-size:16px}
+
+footer{padding:34px 0 56px;font:400 13.5px/1.7 var(--display);color:var(--ink-faint)}
+footer a{color:var(--ink-soft)}
+</style>
+</head>
+<body>
+
+<div class="nav"><div class="wrap">
+  <a class="logo" href="../">Battery<span>Mind</span></a>
+  <div class="right">
+    <a href="../">Home</a><a href="../mvp/">The tool</a><a href="#rules">Rule index</a>
+  </div>
+</div></div>
+
+<div class="wrap">
+<header class="top">
+  <h1>Using EcoEPR</h1>
+  <p class="lede">How to run a quarter, how to read what comes back, and why
+  the tool behaves the way it does. Written for whoever actually has to get
+  the return out.</p>
+</header>
+
+<nav class="toc">
+  <ol>
+    <li><a href="#model"><span class="n">01</span>What it is doing</a></li>
+    <li><a href="#install"><span class="n">02</span>Getting it running</a></li>
+    <li><a href="#walkthrough"><span class="n">03</span>Your first quarter</a></li>
+    <li><a href="#reading"><span class="n">04</span>Reading the figure</a></li>
+    <li><a href="#rules"><span class="n">05</span>Every rule, and what to do</a></li>
+    <li><a href="#health"><span class="n">06</span>The health score</a></li>
+    <li><a href="#trust"><span class="n">07</span>What not to trust yet</a></li>
+  </ol>
+</nav>
+
+<section id="model">
+  <h2><span class="n">01</span>What it is doing</h2>
+  <p>You already have the numbers. They are in three systems that disagree,
+  and the weights behind them came from a datasheet nobody has checked in two
+  years. EcoEPR does not collect new data. It reads what you have, works out
+  where the three systems disagree, and refuses to hand you a clean figure
+  until you have decided what to do about each disagreement.</p>
+
+  <h3>The three beats</h3>
+  <ol class="steps">
+    <li><h4>Data</h4><p>Load your sales export, invoice register, build sheet
+    and product list. Four files, one drop.</p></li>
+    <li><h4>Review</h4><p>Decide the things only a person can decide: which
+    master SKU an unfamiliar product code means, and what to do about each
+    exception.</p></li>
+    <li><h4>Quarter</h4><p>Read the figure per category, check its working,
+    and export the audit pack.</p></li>
+  </ol>
+
+  <div class="box"><strong>The one idea worth holding.</strong> Every number
+  the tool shows you is one click from the rows that produced it, and every
+  row is one click from the file and content hash it came from. If you ever
+  find a figure you cannot trace, that is a bug worth reporting.</div>
+</section>
+
+<section id="install">
+  <h2><span class="n">02</span>Getting it running</h2>
+  <p>Python 3.11 or newer, and <a href="https://docs.astral.sh/uv/">uv</a>.
+  The application binds to <code>127.0.0.1</code> and opens no other
+  connection.</p>
+  <span class="cmd">git clone https://github.com/omchaudhar/batterymind-ecoepr.git
+cd batterymind-ecoepr
+uv sync
+uv run python -m ecoepr.web.app</span>
+  <p>Open <code>http://127.0.0.1:8371</code>.</p>
+
+  <h3>Where your data lives</h3>
+  <p>One SQLite file plus copies of the documents you imported, in
+  <code>~/.ecoepr</code>. Nothing else on your machine is touched and nothing
+  is sent anywhere. To keep a separate set of books — or to start clean —
+  point it somewhere else:</p>
+  <span class="cmd">ECOEPR_DATA=~/ecoepr-test uv run python -m ecoepr.web.app</span>
+  <p class="small muted">To wipe and start over, delete that folder. There is
+  no undo, so copy it first if a quarter in there matters.</p>
+
+  <h3>Check it works before trusting it</h3>
+  <span class="cmd">uv run pytest</span>
+  <p class="small muted">400 tests, about fifteen seconds. Among them: a clean
+  quarter must produce zero blocking exceptions, every injected fault must be
+  caught, and a whole quarter must reconcile with the network stack blocked.</p>
+</section>
+
+<section id="walkthrough">
+  <h2><span class="n">03</span>Your first quarter</h2>
+  <p>There are sample files in <code>docs/sample-data/</code>, or press
+  <strong>Load the demo quarter</strong> on the first screen to skip importing
+  altogether.</p>
+
+  <h3>Data → Files</h3>
+  <p>Select all four CSVs at once. You are not asked what each file is: the
+  tool reads the columns and the filename and works it out. A product list is
+  unmistakable because it carries chemistry and a pack weight. A build sheet
+  is unmistakable because it carries what was produced.</p>
+  <p>A sales export and an invoice register are <em>not</em> unmistakable —
+  they have the same shape. If the filename does not settle it, you get one
+  screen asking which it is. That question is deliberate: an invoice register
+  loaded as a sales export would quietly become the authoritative source for
+  your filed figure.</p>
+  <div class="box"><strong>Your column names are fine.</strong>
+  <code>Voucher No.</code>, <code>Item Name</code>, <code>Billed Qty</code>,
+  <code>Dt</code> and <code>Per</code> are all recognised. Where a column is
+  matched on similarity rather than by name, it is flagged and you confirm it.
+  Once you confirm a mapping it is remembered, so next quarter is one
+  click.</div>
+
+  <h3>Data → Battery master</h3>
+  <p>One row per SKU: chemistry, BWMR category, pack weight, and — the column
+  that matters most — where that weight came from.</p>
+  <dl class="terms">
+    <dt>WEIGHED</dt><dd>Somebody put a pack on a scale. The only basis that is
+    fully defensible.</dd>
+    <dt>DATASHEET</dt><dd>Taken from a supplier document. Usable, and the
+    reason your category confidence will read MEDIUM.</dd>
+    <dt>ESTIMATED</dt><dd>A guess. Computable, not defensible.</dd>
+  </dl>
+  <p>The <strong>Weighed</strong> button beside each row is one click because
+  it is the action that clears the two most common problems at once: it sets
+  the weight, marks it <code>WEIGHED</code>, and stamps today's date.</p>
+  <p class="small muted">A blank weight or category is stored as nothing, not
+  as zero. Those are exactly the states the rules exist to report, and a
+  placeholder would hide a blocker instead of raising it.</p>
+
+  <h3>Review → Unknown codes</h3>
+  <p>Product codes in your files that do not match the master, commonest
+  first. For each, the tool offers its closest guesses with a similarity
+  score.</p>
+  <p>It will never apply a guess by itself. Two of the people we interviewed
+  had already been bitten by the same physical pack being sold under two
+  product codes, and a confident automatic match is precisely how mass moves
+  between categories without anyone noticing. Confirming writes an alias, so
+  the same spelling resolves by itself next quarter.</p>
+
+  <h3>Review → Exceptions</h3>
+  <p>Ranked by severity, then by the mass each one puts at risk. Biggest
+  problem first, never alphabetical. Two things you can do:</p>
+  <dl class="terms">
+    <dt>Resolved</dt><dd>You fixed the underlying problem — corrected the
+    file, weighed the pack, set the category.</dd>
+    <dt>Accept anyway</dt><dd>It is real, and you are filing regardless, for a
+    reason you type in. The audit pack shows accepted exceptions separately,
+    because a challenge will ask about those first.</dd>
+  </dl>
+  <p class="small muted">Both survive a re-import. Fix one file, load it
+  again, and your notes stay attached to the findings they were about.</p>
+
+  <h3>Quarter</h3>
+  <p>Pick the period and press Reconcile. You get a figure per BWMR category,
+  a confidence label, and a banner telling you whether the filing is ready.
+  Marking a run <strong>final</strong> is blocked while any blocker is still
+  open.</p>
+</section>
+
+<section id="reading">
+  <h2><span class="n">04</span>Reading the figure</h2>
+
+  <h3>Confidence</h3>
+  <p>Set by the <em>worst</em> contributing weight in the category, never an
+  average.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Label</th><th>Means</th></tr></thead>
+    <tbody>
+      <tr><td><span class="sev INFO">HIGH</span></td>
+        <td>Every weight behind this figure was weighed, and verified within
+        the last twelve months.</td></tr>
+      <tr><td><span class="sev WARNING">MEDIUM</span></td>
+        <td>At least one weight came from a datasheet.</td></tr>
+      <tr><td><span class="sev BLOCKER">LOW</span></td>
+        <td>At least one weight is estimated, or has not been verified in
+        twelve months.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">Averaging would let one stale datasheet disappear
+  behind twenty good weights. That is the failure an EPR consultant named as
+  the most common one he sees, so it is the one thing the label refuses to
+  smooth over.</p>
+
+  <h3>Mass at risk</h3>
+  <p>Beside every exception: how many kilograms of your filing depend on that
+  problem being wrong. It is what the list is sorted by, so the top of the
+  list is where your time goes.</p>
+  <p>Where it says <strong>estimated</strong> underneath, the tool could not
+  know the true mass — an unrecognised product code has no weight — so it used
+  the median pack weight to rank the exception. Useful for ordering the list,
+  not a figure to quote.</p>
+
+  <h3>Drilling down</h3>
+  <ol class="steps">
+    <li><h4>Click a category tile</h4><p>You get the figure broken to each SKU
+    — pieces, the pack weight applied, the weight basis — then every single
+    contributing line.</p></li>
+    <li><h4>Click a line</h4><p>You get the row exactly as the file wrote it,
+    the file's name, and its SHA-256 content hash.</p></li>
+  </ol>
+  <p>That hash is the point. If anyone ever questions a filed number, you can
+  show which bytes produced it.</p>
+
+  <h3>The audit pack</h3>
+  <p>One self-contained HTML file plus a zip of CSVs: the figures, the method
+  version, every input file with its hash, the complete derivation, and every
+  exception with what you decided. Print the HTML to PDF from your browser —
+  there is no separate export, and no 300 MB browser engine shipped with the
+  tool to make one.</p>
+</section>
+
+<section id="rules">
+  <h2><span class="n">05</span>Every rule, and what to do</h2>
+  <p>Eight rules run in order. Each exception on screen carries its code, and
+  this is the index. Three codes marked <span class="added">added</span> are
+  not in the original requirements — they cover failures the rules imply but
+  did not name, and swallowing them silently would have been worse.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Code</th><th>Severity</th><th>What it means</th>
+      <th>What to do</th></tr></thead>
+    <tbody>
+<tr class="grp"><td colspan="4">R1</td></tr>
+<tr><td class="mono">R1_UNRESOLVED_SKU</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The product code written in the source file does not match any row in the battery master, by exact code, by confirmed alias, or by normalised spelling. Mass cannot be computed for this line.</td><td>Confirm which master SKU this code refers to. Confirming it writes an alias, so the same spelling resolves automatically next quarter.</td></tr>
+<tr class="grp"><td colspan="4">R2</td></tr>
+<tr><td class="mono">R2_UNKNOWN_UNIT</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The line&#x27;s unit is neither pieces, sets nor kilograms, so the quantity cannot be converted to a piece count.</td><td>Correct the unit in the source file to PCS, SETS or KG.</td></tr>
+<tr><td class="mono">R2_MISSING_SET_SIZE</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The line is quantified in sets, but the battery master does not record how many pieces are in a set for this SKU.</td><td>Enter pieces per set on the battery master row for this SKU.</td></tr>
+<tr><td class="mono">R2_UNREADABLE_QTY <span class="added">added</span></td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The quantity cell could not be read as a number, so this line contributes nothing and its true mass is unknown.</td><td>Correct the quantity in the source file.</td></tr>
+<tr class="grp"><td colspan="4">R3</td></tr>
+<tr><td class="mono">R3_NO_WEIGHT</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The battery master has no pack weight for this SKU, so the mass it placed on the market cannot be computed.</td><td>Weigh one pack and record it, or enter the datasheet weight and mark the source as DATASHEET.</td></tr>
+<tr><td class="mono">R3_ESTIMATED_WEIGHT</td><td><span class="sev WARNING">WARNING</span></td><td>Mass for this SKU rests on an estimated pack weight. The figure is computable but not defensible under challenge.</td><td>Weigh one pack and replace the estimate.</td></tr>
+<tr><td class="mono">R3_STALE_WEIGHT</td><td><span class="sev WARNING">WARNING</span></td><td>The pack weight was last verified more than the configured window before the period end, or was never verified. A weight carried from a superseded cell-supplier datasheet is the most common cause of a wrong filing.</td><td>Re-weigh a current production pack and update the verification date.</td></tr>
+<tr class="grp"><td colspan="4">R4</td></tr>
+<tr><td class="mono">R4_NO_CATEGORY</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The battery master does not say which Battery Waste Management Rules category this SKU falls in, so its mass cannot be placed in a return line.</td><td>Set the BWMR category to PORTABLE, AUTOMOTIVE, EV or INDUSTRIAL on the battery master row.</td></tr>
+<tr><td class="mono">R4_CATEGORY_CONFLICT</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The same SKU is categorised differently in different source systems or periods. One of the two figures being filed is wrong.</td><td>Decide the correct category, correct the disagreeing source system, and re-import.</td></tr>
+<tr class="grp"><td colspan="4">R5</td></tr>
+<tr><td class="mono">R5_QTY_VARIANCE</td><td><span class="sev runtime">depends</span></td><td>Sales, production and invoice quantities for this SKU do not agree for the period. Severity depends on the configured variance threshold.</td><td>Reconcile the disagreeing source systems for this SKU before filing, or record why the difference is expected.</td></tr>
+<tr class="grp"><td colspan="4">R7</td></tr>
+<tr><td class="mono">R7_DUPLICATE_LINE</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The same invoice number, SKU, quantity and date appear more than once, which double-counts mass.</td><td>Remove the duplicate from the source file, or confirm the two lines are genuinely separate and give them distinct invoice numbers.</td></tr>
+<tr><td class="mono">R7_NONPOSITIVE_QTY</td><td><span class="sev WARNING">WARNING</span></td><td>A line carries a zero or negative quantity with no matching credit note.</td><td>Confirm this is a return or correction, and that the matching credit note is in the source file.</td></tr>
+<tr><td class="mono">R7_OUT_OF_PERIOD</td><td><span class="sev INFO">INFO</span></td><td>The line&#x27;s date is outside the period being reconciled, so it was excluded from the figure.</td><td>No action needed unless the date itself is wrong in the source file.</td></tr>
+<tr><td class="mono">R7_ORPHAN_PRODUCTION</td><td><span class="sev INFO">INFO</span></td><td>Production records exist for this SKU with no matching sales in the window. Usually stock in hand, which carries no obligation until it is placed on the market.</td><td>No action needed if the packs are still in stock. Check that they were not sold under a different product code.</td></tr>
+<tr><td class="mono">R7_UNREADABLE_DATE <span class="added">added</span></td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The line&#x27;s date is missing or not a real calendar date, so the line cannot be placed in a filing period.</td><td>Correct the date in the source file.</td></tr>
+
+    </tbody>
+  </table></div>
+  <div class="box warn"><strong>R5 severity depends on your threshold.</strong>
+  A quantity gap at or below it is a warning; above it, a blocker. The default
+  is 2%, which is a guess — set it with your own books. It is stored on each
+  run, so changing it never makes a past filing irreproducible.</div>
+
+  <h3>The order they run in</h3>
+  <p><code>dates → R1 SKUs → R2 units → R3 weights → R4 categories →
+  R5 quantities → R6 mass → R7 integrity → R8 ranking</code></p>
+  <p class="small muted">Dates first, because nothing can be assigned to a
+  period until they are read. Then the dependency chain: a piece count needs a
+  resolved SKU, a weight needs a piece count, a mass needs a weight.
+  Duplicates and orphans come last because they can only be judged once
+  quantities are known.</p>
+  <p class="small muted">Rows are never dropped. A line the tool could not
+  resolve stays in the figure's working with a blank SKU, so the mass it puts
+  at risk can still be counted. Dropping bad rows would make the headline
+  figure look cleaner and be wrong.</p>
+</section>
+
+<section id="health">
+  <h2><span class="n">06</span>The health score</h2>
+  <p>Separate from compliance, and a different buyer: grading a used pack for
+  second life. Upload one discharge log — time, voltage, current, and
+  temperature if you have it — and you get a state-of-health estimate.</p>
+  <p>No capacity test is needed, and the model does not need to know the
+  pack's history. A pack coming back from a fleet does not arrive with its
+  cycle count, so cycle count is deliberately not a feature.</p>
+
+  <h3>Reading the result</h3>
+  <p>You get a percentage, a band around it, and an A–D grade. <strong>The
+  band is the number to pay attention to.</strong> It is the model's error on
+  a battery <em>unlike</em> anything it was trained on, which is your
+  situation, rather than the flattering error on a familiar one.</p>
+  <div class="box crit"><strong>Do not make money decisions on this yet.</strong>
+  It is trained on laboratory cells on a bench — NASA 18650s at 24 °C and
+  Oxford pouch cells at 40 °C. An Indian e-2W or e-3W pack is a third case
+  again. Measured error on an unseen chemistry is 6.31 points, and in one
+  direction of that test the model was no better than guessing the average.
+  Expect worse on real packs until we have packs from the segment itself.</div>
+  <p class="small muted">The A–D grade bands are a product decision, not a
+  standard. No regulation or test method sets them.</p>
+</section>
+
+<section id="trust">
+  <h2><span class="n">07</span>What not to trust yet</h2>
+  <dl class="terms">
+    <dt>The filing calendar</dt>
+    <dd>Every date is a derived placeholder. A quarterly return is assumed due
+    30 days after the quarter ends and the annual return on 30 June. Neither
+    has been confirmed against the Battery Waste Management Rules or a CPCB
+    notice. Confirm them before relying on any of them.</dd>
+    <dt>The four BWMR categories</dt>
+    <dd>Taken from our own requirements document, not checked against the CPCB
+    Guidance Manual for Producers. If the submission form splits them
+    differently, every return line is mis-bucketed.</dd>
+    <dt>Anything about the portal</dt>
+    <dd>EcoEPR does not submit. There is no public API and the credentials are
+    yours. It prepares the figure; you file it.</dd>
+    <dt>The sample data</dt>
+    <dd>Entirely invented, for a fictional producer. Plausible, not real.
+    Fine for testing the tool, not a source for anything else.</dd>
+  </dl>
+  <div class="box"><strong>If a figure looks wrong, it is worth reporting.</strong>
+  Open an issue on
+  <a href="https://github.com/omchaudhar/batterymind-ecoepr">GitHub</a> with
+  what you expected and what you got. A wrong number that nobody reports is
+  the only kind this tool cannot defend against.</div>
+</section>
+</div>
+
+<footer><div class="wrap">
+  <a href="../">BatteryMind</a> · <a href="../mvp/">How EcoEPR works</a> ·
+  <a href="https://github.com/omchaudhar/batterymind-ecoepr">Source</a><br>
+  This guide's rule index is generated from the code, so it cannot drift from
+  what the tool actually does.
+</div></footer>
+</body>
+</html>
