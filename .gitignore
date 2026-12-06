@@ -10,3 +10,5 @@ __pycache__/
 # Generated fixtures, except the committed golden quarter.
 fixtures/*
 !fixtures/golden_2026Q2/
+
+# Browser-captured screenshots are regenerated; the site's are tracked.

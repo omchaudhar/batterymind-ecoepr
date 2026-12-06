@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BatteryMind EcoEPR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;450;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a filed measurement record. Hairline rules, tabular figures,
+   every claim followed by the line that says where it came from. */
+:root {
+  color-scheme: light;
+  --paper:      #f7f6f3;
+  --card:       #ffffff;
+  --ink:        #15181b;
+  --ink-soft:   #5d6268;
+  --ink-faint:  #9aa0a6;
+  --rule:       #e0ded8;
+  --rule-soft:  #eceae5;
+  --accent:     #0f6a58;   /* verified */
+  --accent-bg:  #e6f0ec;
+  --warn:       #8a5b00;
+  --warn-bg:    #fbf2df;
+  --crit:       #94291d;
+  --crit-bg:    #fbeae7;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #121417; --card: #181b1f; --ink: #e8e8e6; --ink-soft: #9ba1a7;
+    --ink-faint: #6b7278; --rule: #2a2e34; --rule-soft: #22262b;
+    --accent: #5fc3a8; --accent-bg: #15302a;
+    --warn: #e0ac54; --warn-bg: #33280f;
+    --crit: #f09287; --crit-bg: #361d1a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #121417; --card: #181b1f; --ink: #e8e8e6; --ink-soft: #9ba1a7;
+  --ink-faint: #6b7278; --rule: #2a2e34; --rule-soft: #22262b;
+  --accent: #5fc3a8; --accent-bg: #15302a;
+  --warn: #e0ac54; --warn-bg: #33280f;
+  --crit: #f09287; --crit-bg: #361d1a;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+a { color: var(--accent); }
+
+/* Masthead ------------------------------------------------------------- */
+.mast {
+  border-bottom: 1px solid var(--rule); padding: 18px 0;
+  display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+}
+.mast .name {
+  font: 600 15px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase;
+}
+.mast .sep { color: var(--ink-faint); }
+.mast .sub { color: var(--ink-soft); font-size: 13.5px; }
+.mast .stamp {
+  margin-left: auto; font: 500 11px/1 var(--mono); letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 2px; padding: 5px 9px;
+}
+
+/* Hero ----------------------------------------------------------------- */
+.hero { padding: 54px 0 40px; border-bottom: 1px solid var(--rule); }
+h1 {
+  font: 600 clamp(28px, 5.2vw, 42px)/1.15 var(--sans);
+  letter-spacing: -0.022em; margin: 0 0 18px; text-wrap: balance; max-width: 19ch;
+}
+.lede { font-size: 18px; color: var(--ink-soft); max-width: 62ch; margin: 0 0 26px; }
+blockquote {
+  margin: 0 0 10px; padding: 0 0 0 18px; border-left: 2px solid var(--accent);
+  font-size: 16.5px;
+}
+blockquote cite {
+  display: block; font-style: normal; font-size: 13px; color: var(--ink-faint);
+  margin-top: 6px;
+}
+
+/* Sections ------------------------------------------------------------- */
+section { padding: 44px 0; border-bottom: 1px solid var(--rule); }
+.eyebrow {
+  font: 500 11px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink-faint); margin: 0 0 14px;
+}
+h2 {
+  font: 600 25px/1.2 var(--sans); letter-spacing: -0.015em; margin: 0 0 14px;
+  text-wrap: balance;
+}
+h3 { font: 600 16px/1.3 var(--sans); margin: 0 0 4px; }
+p { max-width: 68ch; }
+.note { color: var(--ink-soft); font-size: 14.5px; }
+
+/* Readings: the number + where it came from ---------------------------- */
+.readings { display: grid; gap: 1px; background: var(--rule);
+  border: 1px solid var(--rule); border-radius: 3px; overflow: hidden;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 22px 0 10px; }
+.reading { background: var(--card); padding: 15px 16px; }
+.reading .k {
+  font: 500 10.5px/1.3 var(--mono); letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--ink-faint); margin-bottom: 7px;
+}
+.reading .v {
+  font: 500 27px/1 var(--mono); letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.reading .v small { font-size: 13px; color: var(--ink-soft); letter-spacing: 0; }
+.reading .n { font-size: 12.5px; color: var(--ink-soft); margin-top: 7px; }
+
+/* Tables --------------------------------------------------------------- */
+.scroll { overflow-x: auto; margin: 20px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px;
+  font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 13px; border-bottom: 1px solid var(--rule-soft); }
+thead th {
+  font: 500 10.5px/1.3 var(--mono); letter-spacing: 0.07em; text-transform: uppercase;
+  color: var(--ink-faint); border-bottom: 1px solid var(--rule); white-space: nowrap;
+}
+td.num, th.num { text-align: right; font-family: var(--mono); }
+tbody tr.key td { background: var(--accent-bg); }
+tbody tr.bad td { background: var(--crit-bg); }
+caption { caption-side: bottom; text-align: left; padding-top: 10px;
+  font-size: 13px; color: var(--ink-soft); }
+
+/* Shots ---------------------------------------------------------------- */
+figure { margin: 24px 0 0; }
+figure img {
+  width: 100%; max-width: 100%; display: block; border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+figcaption { font-size: 13px; color: var(--ink-soft); margin-top: 9px; }
+
+/* Steps ---------------------------------------------------------------- */
+ol.beats { list-style: none; padding: 0; margin: 22px 0 0;
+  display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+ol.beats li { border-top: 2px solid var(--ink); padding-top: 11px; }
+ol.beats .n { font: 500 11px/1 var(--mono); color: var(--ink-faint);
+  letter-spacing: 0.08em; }
+ol.beats h3 { margin: 7px 0 4px; }
+ol.beats p { font-size: 14px; color: var(--ink-soft); margin: 0; }
+
+/* Files ---------------------------------------------------------------- */
+.file { border: 1px solid var(--rule); border-radius: 3px; background: var(--card);
+  margin: 0 0 14px; overflow: hidden; }
+.file header { display: flex; gap: 14px; align-items: flex-start;
+  padding: 14px 16px 12px; }
+.file header p { margin: 3px 0 0; font-size: 13.5px; color: var(--ink-soft); }
+.file h3 { font-family: var(--mono); font-size: 14px; font-weight: 600; }
+.file .meta { padding: 0 16px 10px; font: 400 12px/1 var(--mono);
+  color: var(--ink-faint); }
+pre.peek {
+  margin: 0; padding: 13px 16px; background: var(--paper);
+  border-top: 1px solid var(--rule-soft); overflow-x: auto;
+  font: 400 12px/1.65 var(--mono); color: var(--ink-soft); white-space: pre;
+}
+button.copy {
+  margin-left: auto; flex: none; font: 500 12.5px var(--sans); cursor: pointer;
+  background: var(--ink); color: var(--paper); border: 1px solid var(--ink);
+  border-radius: 3px; padding: 6px 13px;
+}
+button.copy:hover { opacity: 0.86; }
+button.copy.done { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.copy:focus-visible, a:focus-visible { outline: 2px solid var(--accent);
+  outline-offset: 2px; }
+
+code, .cmd { font-family: var(--mono); font-size: 13.5px; }
+.cmd { display: block; background: var(--card); border: 1px solid var(--rule);
+  border-radius: 3px; padding: 11px 14px; margin: 9px 0; overflow-x: auto;
+  white-space: pre; }
+
+.flag { border-left: 3px solid var(--crit); background: var(--crit-bg);
+  padding: 13px 16px; border-radius: 0 3px 3px 0; margin: 20px 0;
+  font-size: 14.5px; }
+.flag strong { color: var(--crit); }
+.ok { border-left-color: var(--accent); background: var(--accent-bg); }
+.ok strong { color: var(--accent); }
+
+footer { padding: 36px 0 60px; color: var(--ink-faint); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<div class="mast">
+  <span class="name">BatteryMind</span>
+  <span class="sep">/</span>
+  <span class="sub">EcoEPR — battery compliance that can be defended</span>
+  <span class="stamp">MVP</span>
+</div>
+</div>
+
+<div class="wrap">
+<div class="hero">
+  <h1>Three departments, three different numbers.</h1>
+  <p class="lede">Indian battery producers must file how many kilograms they
+  placed on the market, by category, every quarter. Across sixteen customer
+  interviews the hard part was never the portal. It was that the number being
+  filed could not be defended.</p>
+  <blockquote>Three departments give three different numbers and somebody has
+  to sit in a room and reconcile them.
+  <cite>Compliance contact, industrial pack maker</cite></blockquote>
+  <blockquote>Product-level weight data. If the weight is wrong, every
+  downstream calculation is wrong.
+  <cite>EPR consultant, on the most common failure he sees</cite></blockquote>
+</div>
+</div>
+
+<div class="wrap">
+<section>
+  <p class="eyebrow">What it does</p>
+  <h2>Reads the files a producer already keeps, and produces one figure that
+  survives a challenge.</h2>
+  <ol class="beats">
+    <li><span class="n">01</span><h3>Read</h3><p>Sales export, invoice
+      register, build sheet, product list. Column names are worked out from
+      the file. Nothing is re-keyed.</p></li>
+    <li><span class="n">02</span><h3>Reconcile</h3><p>Eight rules resolve
+      product codes, units, pack weights and categories, then compare the
+      three sources against each other.</p></li>
+    <li><span class="n">03</span><h3>File</h3><p>Every blocker the portal
+      would reject on, surfaced first. Then an audit pack carrying the method,
+      the inputs and their hashes.</p></li>
+  </ol>
+  <div class="flag ok" style="margin-top:26px">
+    <strong>It runs on the producer's own machine.</strong> No network request
+    is made by the application, and a test blocks the socket layer and
+    reconciles a whole quarter through it. One interviewee said he would not
+    give a startup his customer list and pricing however good the dashboard
+    looked.
+  </div>
+  <figure>
+    <img src="shot-quarter.jpg" alt="The EcoEPR quarter screen: four category figures in kilograms with confidence labels, a red banner saying the filing is not ready because thirteen blocking exceptions are open, and the ranked list of those exceptions.">
+    <figcaption>A reconciled quarter. The figure per category, its confidence,
+    and what is stopping it being filed — biggest problem first, ranked by the
+    mass each one puts at risk.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <p class="eyebrow">Every number carries its working</p>
+  <h2>One click from the figure to the row, and from the row to the file's
+  hash.</h2>
+  <p>A consultant we interviewed said he would walk away from a black box.
+  So there is no screen that shows a figure without a path to its derivation,
+  and the audit pack carries the same derivation in full.</p>
+  <figure>
+    <img src="shot-working.jpg" alt="The drill-down screen for the EV category: a by-SKU table showing pieces, pack weight and weight basis, then every contributing line with its date, invoice number, piece count, the exact weight applied and the resulting mass.">
+    <figcaption>223,224.500 kg of EV batteries, broken to the SKU, then to
+    every one of the 330 lines behind it — with the pack weight applied to
+    each and whether that weight was weighed, taken from a datasheet, or
+    stale.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <p class="eyebrow">Does the engine work</p>
+  <h2>Tested against a quarter whose right answer is known in advance.</h2>
+  <p>There is no public dataset of Indian pack makers' invoices, so the
+  engine is tested against a generated one. The generator computes the
+  expected answer as it writes each line, rather than by running the engine —
+  otherwise a wrong rule and a wrong expectation would agree with each other.</p>
+  <div class="readings">
+    <div class="reading"><div class="k">Tests</div><div class="v">400</div>
+      <div class="n">Full suite, ~15 s</div></div>
+    <div class="reading"><div class="k">Faults injected</div><div class="v">16</div>
+      <div class="n">Each independently togglable</div></div>
+    <div class="reading"><div class="k">Rule codes fired</div><div class="v">14</div>
+      <div class="n">Every code the registry defines</div></div>
+    <div class="reading"><div class="k">Clean quarter</div><div class="v">0</div>
+      <div class="n">False blockers, asserted</div></div>
+  </div>
+  <p class="note">On a fault-free quarter the engine reproduces the expected
+  mass per category to the gram, at HIGH confidence, raising nothing. With all
+  sixteen faults on, the masses still match and every rule fires.</p>
+</section>
+
+<section>
+  <p class="eyebrow">Phase two</p>
+  <h2>A health score for used packs, and an honest account of what it is
+  worth.</h2>
+  <p>Grading a returned pack for second life, from one ordinary discharge log.
+  No capacity test, and no need to know the pack's history — a pack coming
+  back from an e-rickshaw fleet does not arrive with its cycle count. Trained
+  on 1,155 discharge cycles from 12 cells across two public corpora.</p>
+
+  <div class="scroll">
+  <table>
+    <caption>NASA PCoE (LCO 18650, 24&nbsp;°C) and Oxford Degradation 1
+    (LCO/NMC pouch, 40&nbsp;°C). Error in percentage points of state of
+    health.</caption>
+    <thead><tr><th>How it was validated</th><th>What that asks</th>
+      <th class="num">MAE</th><th class="num">R²</th></tr></thead>
+    <tbody>
+      <tr><td>Predict the mean</td><td>the floor any model must beat</td>
+        <td class="num">7.89</td><td class="num">—</td></tr>
+      <tr><td>Random split</td><td>the flattering number</td>
+        <td class="num">0.48</td><td class="num">—</td></tr>
+      <tr><td>Leave one <em>cell</em> out</td>
+        <td>unseen cell, chemistry already known</td>
+        <td class="num">2.04</td><td class="num">0.902</td></tr>
+      <tr class="key"><td><strong>Leave one <em>dataset</em> out</strong></td>
+        <td><strong>a battery unlike any in training</strong></td>
+        <td class="num"><strong>6.31</strong></td>
+        <td class="num"><strong>0.351</strong></td></tr>
+      <tr class="bad"><td style="padding-left:28px">…trained on NASA, predicting Oxford</td>
+        <td>a chemistry it had never seen</td>
+        <td class="num">5.78</td><td class="num">−0.08</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="flag">
+    <strong>That last row is the finding.</strong> An R² below zero means the
+    model is no better than guessing the average. A version trained only on
+    NASA scored 3.08 pp and looked respectable; measured against a chemistry
+    it had not seen, it carried no signal at all. A single-corpus health model
+    cannot tell you it has this problem, which is most of what is wrong with
+    the numbers published in this area.
+  </div>
+
+  <p>Two things that measurement changed. Model selection now runs on the
+  transfer test: a ridge model wins the cell-wise comparison and then misses
+  by about 100 points on an unseen chemistry, because a linear fit
+  extrapolates without bound and the two corpora sit on a threefold different
+  capacity scale. And the error band shown to a user is the transfer figure,
+  not the cell-wise one, because a returned pack is always the unseen-battery
+  case.</p>
+
+  <figure>
+    <img src="shot-health.jpg" alt="The health screen: 80.5 percent state of health, grade A, a likely range of 74.2 to 86.8 percent, and the full table of sixteen features the model read with their weights.">
+    <figcaption>A real NASA cell with its capacity column stripped. True
+    value 81.1%, estimated 80.5% — shown with the ±6.31 point band it has
+    earned, not as a bare figure.</figcaption>
+  </figure>
+
+  <p class="note">Both corpora are laboratory cells on a bench. Indian e-2W
+  and e-3W packs are a third case again, in a rickshaw rather than a thermal
+  chamber, so expect worse than 6.31 points. Closing that gap needs packs from
+  the target segment. It is a data-collection problem, not a modelling one.</p>
+</section>
+
+<section id="sample-data">
+  <p class="eyebrow">Try it</p>
+  <h2>Sample data, and the four commands to run it.</h2>
+  <p>A small quarter for a fictional pack maker, with faults deliberately
+  injected. Copy each file, save it under the name shown, then drop the folder
+  into the Import screen. The figures below are what a correct run produces.</p>
+
+  <div class="readings" style="margin-bottom:26px">
+    <div class="reading"><div class="k">EV</div>
+      <div class="v">19,090<small> kg</small></div><div class="n">1,254 units · LOW</div></div>
+    <div class="reading"><div class="k">Industrial</div>
+      <div class="v">3,180<small> kg</small></div><div class="n">27 units · HIGH</div></div>
+    <div class="reading"><div class="k">Portable</div>
+      <div class="v">738<small> kg</small></div><div class="n">1,171 units · HIGH</div></div>
+    <div class="reading"><div class="k">Blockers</div>
+      <div class="v">8</div><div class="n">6 distinct rules fire</div></div>
+  </div>
+
+<article class="file">
+  <header>
+    <div>
+      <h3>battery_master.csv</h3>
+      <p>The product list. Chemistry, category, pack weight and where that weight came from.</p>
+    </div>
+    <button class="copy" data-for="battery_master.csv">Copy CSV</button>
+  </header>
+  <div class="meta">12 rows</div>
+  <pre class="peek">sku_code,description,chemistry,bwmr_category,nominal_capacity_kwh,pack_weight_kg,weight_source,weight_verified_on,pieces_per_set,notes
+SE-2W-LFP-48V30,&quot;e-2W swappable pack, 48V 30Ah&quot;,LFP,EV,1.44,11.200,WEIGHED,2026-07-02,,
+SE-2W-NMC-60V26,&quot;e-2W fixed pack, 60V 26Ah&quot;,NMC,EV,1.56,9.800,WEIGHED,2026-07-02,,
+SE-3W-LFP-51V100,&quot;e-3W pack, 51.2V 100Ah&quot;,LFP,EV,5.12,41.300,WEIGHED,2025-03-19,,
+SE-3W-LFP-60V120,&quot;e-3W pack, 60V 120Ah&quot;,LFP,EV,7.20,58.000,WEIGHED,2026-07-02,,
+SE-AU-LA-12V65,&quot;starter battery, 12V 65Ah&quot;,LEAD_ACID,AUTOMOTIVE,0.780,,,,,
+SE-AU-LFP-12V100,&quot;auxiliary LFP starter, 12V 100Ah&quot;,LFP,AUTOMOTIVE,1.28,12.500,WEIGHED,2026-07-02,,
+SE-IN-LFP-24V100,&quot;UPS rack module, 24V 100Ah&quot;,LFP,INDUSTRIAL,2.40,26.000,WEIGHED,2026-07-02,,
+SE-IN-LFP-48V200,&quot;telecom ESS rack, 48V 200Ah&quot;,LFP,INDUSTRIAL,9.60,96.000,WEIGHED,2026-07-02,,
+SE-IN-LFP-96V400,&quot;C&amp;I storage pack, 96V 400Ah&quot;,LFP,INDUSTRIAL,38.40,310.000,WEIGHED,2026-07-02,,
+SE-PT-LCO-7V4,&quot;handheld tool pack, 7.4V 4Ah&quot;,LCO,PORTABLE,0.030,0.420,WEIGHED,2026-07-02,,
+SE-PT-NMC-11V2,&quot;portable device pack, 11.1V 2.6Ah&quot;,NMC,PORTABLE,0.029,0.630,WEIGHED,2026-07-02,,
+</pre>
+  <script type="text/plain" class="payload" data-file="battery_master.csv">sku_code,description,chemistry,bwmr_category,nominal_capacity_kwh,pack_weight_kg,weight_source,weight_verified_on,pieces_per_set,notes
+SE-2W-LFP-48V30,&quot;e-2W swappable pack, 48V 30Ah&quot;,LFP,EV,1.44,11.200,WEIGHED,2026-07-02,,
+SE-2W-NMC-60V26,&quot;e-2W fixed pack, 60V 26Ah&quot;,NMC,EV,1.56,9.800,WEIGHED,2026-07-02,,
+SE-3W-LFP-51V100,&quot;e-3W pack, 51.2V 100Ah&quot;,LFP,EV,5.12,41.300,WEIGHED,2025-03-19,,
+SE-3W-LFP-60V120,&quot;e-3W pack, 60V 120Ah&quot;,LFP,EV,7.20,58.000,WEIGHED,2026-07-02,,
+SE-AU-LA-12V65,&quot;starter battery, 12V 65Ah&quot;,LEAD_ACID,AUTOMOTIVE,0.780,,,,,
+SE-AU-LFP-12V100,&quot;auxiliary LFP starter, 12V 100Ah&quot;,LFP,AUTOMOTIVE,1.28,12.500,WEIGHED,2026-07-02,,
+SE-IN-LFP-24V100,&quot;UPS rack module, 24V 100Ah&quot;,LFP,INDUSTRIAL,2.40,26.000,WEIGHED,2026-07-02,,
+SE-IN-LFP-48V200,&quot;telecom ESS rack, 48V 200Ah&quot;,LFP,INDUSTRIAL,9.60,96.000,WEIGHED,2026-07-02,,
+SE-IN-LFP-96V400,&quot;C&amp;I storage pack, 96V 400Ah&quot;,LFP,INDUSTRIAL,38.40,310.000,WEIGHED,2026-07-02,,
+SE-PT-LCO-7V4,&quot;handheld tool pack, 7.4V 4Ah&quot;,LCO,PORTABLE,0.030,0.420,WEIGHED,2026-07-02,,
+SE-PT-NMC-11V2,&quot;portable device pack, 11.1V 2.6Ah&quot;,NMC,PORTABLE,0.029,0.630,WEIGHED,2026-07-02,,
+</script>
+</article>
+<article class="file">
+  <header>
+    <div>
+      <h3>sales_export.csv</h3>
+      <p>What was placed on the market. The authoritative source for the filed figure.</p>
+    </div>
+    <button class="copy" data-for="sales_export.csv">Copy CSV</button>
+  </header>
+  <div class="meta">47 rows · showing 9 of 47 rows, Copy takes all</div>
+  <pre class="peek">invoice_no,invoice_date,customer,sku_code,quantity,unit,category,state,value_inr
+SE/26-27/4101,2026-07-20,Shree Mobility Pvt Ltd,SE-2W-NMC-60V26,65,PCS,EV,Delhi,2341235
+SE/26-27/4102,16-08-2026,Chetak Motors Dealership,se 2w/lfp/48v30,94,PCS,EV,Karnataka,315558
+SE/26-27/4103,25-08-2026,Yantra EV Retail,se 2w/lfp/48v30,73,PCS,EV,Rajasthan,348429
+SE/26-27/4104,2026-09-11,Nandi Rickshaw Works,SE-IN-LFP-24V100,3,PCS,INDUSTRIAL,Maharashtra,116163
+SE/26-27/4105,20-08-2026,Nandi Rickshaw Works,SE-3W-LFP-60V120,3,PCS,EV,Maharashtra,112143
+SE/26-27/4106,07-08-2026,Yantra EV Retail,SE-2W-LFP-48V-30AH,73,PCS,EV,Gujarat,2746041
+SE/26-27/4107,2026-09-26,Yantra EV Retail,SE-IN-LFP-96V400,2,PCS,INDUSTRIAL,Karnataka,50610
+SE/26-27/4108,09-09-2026,Shree Mobility Pvt Ltd,se 2w/lfp/48v30,111,PCS,EV,Karnataka,3711063
+…</pre>
+  <script type="text/plain" class="payload" data-file="sales_export.csv">invoice_no,invoice_date,customer,sku_code,quantity,unit,category,state,value_inr
+SE/26-27/4101,2026-07-20,Shree Mobility Pvt Ltd,SE-2W-NMC-60V26,65,PCS,EV,Delhi,2341235
+SE/26-27/4102,16-08-2026,Chetak Motors Dealership,se 2w/lfp/48v30,94,PCS,EV,Karnataka,315558
+SE/26-27/4103,25-08-2026,Yantra EV Retail,se 2w/lfp/48v30,73,PCS,EV,Rajasthan,348429
+SE/26-27/4104,2026-09-11,Nandi Rickshaw Works,SE-IN-LFP-24V100,3,PCS,INDUSTRIAL,Maharashtra,116163
+SE/26-27/4105,20-08-2026,Nandi Rickshaw Works,SE-3W-LFP-60V120,3,PCS,EV,Maharashtra,112143
+SE/26-27/4106,07-08-2026,Yantra EV Retail,SE-2W-LFP-48V-30AH,73,PCS,EV,Gujarat,2746041
+SE/26-27/4107,2026-09-26,Yantra EV Retail,SE-IN-LFP-96V400,2,PCS,INDUSTRIAL,Karnataka,50610
+SE/26-27/4108,09-09-2026,Shree Mobility Pvt Ltd,se 2w/lfp/48v30,111,PCS,EV,Karnataka,3711063
+SE/26-27/4109,07-09-2026,Pragati Tools &amp; Hardware,SE-PT-NMC-11V2,298,PCS,PORTABLE,West Bengal,11703950
+SE/26-27/4110,2026-08-16,Nandi Rickshaw Works,SE-3W-LFP-51V100,13,PCS,EV,Uttar Pradesh,607217
+SE/26-27/4111,01-08-2026,Ashwa Logistics LLP,SE-AU-LFP-12V100,13,PCS,AUTOMOTIVE,Gujarat,459147
+SE/26-27/4112,13-08-2026,Surya Energy Traders,SE-3W-LFP-51V100,27,PCS,EV,Gujarat,1101816
+SE/26-27/4113,2026-07-16,Pragati Tools &amp; Hardware,SE-2W-LFP-48V30,85,PCS,EV,Uttar Pradesh,2800240
+SE/26-27/4114,06-07-2026,Yantra EV Retail,SE-3W-LFP-51V100,25,PCS,EV,Tamil Nadu,579750
+SE/26-27/4115,14-08-2026,Surya Energy Traders,SE-PT-NMC-11V2,384,PCS,PORTABLE,West Bengal,2075904
+SE/26-27/4116,2026-07-12,Surya Energy Traders,SE-IN-LFP-24V100,6,PCS,INDUSTRIAL,Delhi,29256
+SE/26-27/4117,28-09-2026,Ashwa Logistics LLP,SE-AU-LA-12V65,29,PCS,AUTOMOTIVE,West Bengal,566979
+SE/26-27/4118,19-08-2026,Pragati Tools &amp; Hardware,SE-AU-LA-12V65,52,PCS,AUTOMOTIVE,Maharashtra,1620164
+SE/26-27/4119,2026-07-22,Surya Energy Traders,SE-2W-NMC-60V26,29,PCS,EV,Maharashtra,440800
+SE/26-27/4120,06-08-2026,Nandi Rickshaw Works,SE-AU-LFP-12V100,16,PCS,AUTOMOTIVE,Rajasthan,424336
+SE/26-27/4121,11-07-2026,Surya Energy Traders,SE-3W-LFP-51V100,9,PCS,EV,Rajasthan,332172
+SE/26-27/4122,2026-07-18,Chetak Motors Dealership,SE-2W-NMC-60V26,70,PCS,EV,Gujarat,3303580
+SE/26-27/4123,15-08-2026,Vindhya Telecom Infra,SE-3W-LFP-51V100,25,PCS,EV,Karnataka,269750
+SE/26-27/4124,23-07-2026,Nandi Rickshaw Works,SE-2W-LFP-48V30,39,PCS,EV,Maharashtra,1274598
+SE/26-27/4125,2026-09-14,Kaveri Power Solutions,SE-IN-LFP-24V100,4,PCS,INDUSTRIAL,Gujarat,4672
+SE/26-27/4126,23-08-2026,Ashwa Logistics LLP,SE-2W-LFP-48V30,88,PCS,EV,Tamil Nadu,802912
+SE/26-27/4127,04-09-2026,Shree Mobility Pvt Ltd,SE-PT-NMC-11V2,396,PCS,PORTABLE,West Bengal,18018792
+SE/26-27/4128,2026-09-10,Vindhya Telecom Infra,SE-IN-LFP-48V200,7,PCS,INDUSTRIAL,Rajasthan,187103
+SE/26-27/4129,31-08-2026,Nandi Rickshaw Works,SE-2W-LFP-48V30,101,PCS,EV,Delhi,1472681
+SE/26-27/4130,21-07-2026,Pragati Tools &amp; Hardware,SE-3W-LFP-51V100,7,PCS,EV,Maharashtra,53263
+SE/26-27/4131,2026-09-11,Pragati Tools &amp; Hardware,SE-2W-LFP-48V30,39,PCS,EV,Maharashtra,214812
+SE/26-27/4132,17-09-2026,Kaveri Power Solutions,SE-2W-LFP-48V-30AH,68,PCS,EV,Tamil Nadu,2745160
+SE/26-27/4133,30-08-2026,Yantra EV Retail,SE-2W-NMC-60V26,30,PCS,EV,West Bengal,943170
+SE/26-27/4134,2026-08-31,Yantra EV Retail,SE-3W-LFP-51V100,13,PCS,EV,Uttar Pradesh,98748
+SE/26-27/4135,13-08-2026,Kaveri Power Solutions,SE-AU-LA-12V65,57,PCS,AUTOMOTIVE,West Bengal,2636478
+SE/26-27/4136,05-09-2026,Chetak Motors Dealership,SE-2W-LFP-48V-30AH,22,PCS,EV,Tamil Nadu,231154
+SE/26-27/4137,2026-09-08,Chetak Motors Dealership,SE-PT-NMC-11V2,93,PCS,PORTABLE,Gujarat,4002162
+SE/26-27/4138,28-09-2026,Deccan Auto Spares,SE-2W-LFP-48V30,53,PCS,EV,Tamil Nadu,821500
+SE/26-27/4139,08-09-2026,Pragati Tools &amp; Hardware,SE-3W-LFP-60V120,18,PCS,EV,Karnataka,739584
+SE/26-27/4140,2026-07-25,Vindhya Telecom Infra,SE-IN-LFP-96V400,2,PCS,INDUSTRIAL,Karnataka,28002
+SE/26-27/4141,02-09-2026,Shree Mobility Pvt Ltd,SE-3W-LFP-51V100,15,PCS,EV,Maharashtra,288165
+SE/26-27/4142,03-08-2026,Ashwa Logistics LLP,SE-3W-LFP-51V100,10,PCS,EV,Tamil Nadu,302090
+SE/26-27/4143,2026-08-14,Yantra EV Retail,SE-IN-LFP-96V400,3,PCS,INDUSTRIAL,Karnataka,22782
+SE/26-27/4144,30-08-2026,Surya Energy Traders,SE-2W-LFP-48V30,45,PCS,EV,Maharashtra,1454490
+SE/26-27/4102,16-08-2026,Chetak Motors Dealership,se 2w/lfp/48v30,94,PCS,EV,Karnataka,315558
+SE/26-27/4103,25-08-2026,Yantra EV Retail,se 2w/lfp/48v30,73,PCS,EV,Rajasthan,348429
+</script>
+</article>
+<article class="file">
+  <header>
+    <div>
+      <h3>invoice_register.csv</h3>
+      <p>The cross-check against sales. Same lines, a different system.</p>
+    </div>
+    <button class="copy" data-for="invoice_register.csv">Copy CSV</button>
+  </header>
+  <div class="meta">47 rows · showing 7 of 47 rows, Copy takes all</div>
+  <pre class="peek">invoice_no,invoice_date,customer,sku_code,quantity,unit,value_inr
+SE/26-27/4101,2026-07-20,Shree Mobility Pvt Ltd,SE-2W-NMC-60V26,65,PCS,2341235
+SE/26-27/4102,16-08-2026,Chetak Motors Dealership,se 2w/lfp/48v30,94,PCS,315558
+SE/26-27/4103,25-08-2026,Yantra EV Retail,se 2w/lfp/48v30,73,PCS,348429
+SE/26-27/4104,2026-09-11,Nandi Rickshaw Works,SE-IN-LFP-24V100,3,PCS,116163
+SE/26-27/4105,20-08-2026,Nandi Rickshaw Works,SE-3W-LFP-60V120,3,PCS,112143
+SE/26-27/4106,07-08-2026,Yantra EV Retail,SE-2W-LFP-48V-30AH,73,PCS,2746041
+…</pre>
+  <script type="text/plain" class="payload" data-file="invoice_register.csv">invoice_no,invoice_date,customer,sku_code,quantity,unit,value_inr
+SE/26-27/4101,2026-07-20,Shree Mobility Pvt Ltd,SE-2W-NMC-60V26,65,PCS,2341235
+SE/26-27/4102,16-08-2026,Chetak Motors Dealership,se 2w/lfp/48v30,94,PCS,315558
+SE/26-27/4103,25-08-2026,Yantra EV Retail,se 2w/lfp/48v30,73,PCS,348429
+SE/26-27/4104,2026-09-11,Nandi Rickshaw Works,SE-IN-LFP-24V100,3,PCS,116163
+SE/26-27/4105,20-08-2026,Nandi Rickshaw Works,SE-3W-LFP-60V120,3,PCS,112143
+SE/26-27/4106,07-08-2026,Yantra EV Retail,SE-2W-LFP-48V-30AH,73,PCS,2746041
+SE/26-27/4107,2026-09-26,Yantra EV Retail,SE-IN-LFP-96V400,2,PCS,50610
+SE/26-27/4108,09-09-2026,Shree Mobility Pvt Ltd,se 2w/lfp/48v30,111,PCS,3711063
+SE/26-27/4109,07-09-2026,Pragati Tools &amp; Hardware,SE-PT-NMC-11V2,298,PCS,11703950
+SE/26-27/4110,2026-08-16,Nandi Rickshaw Works,SE-3W-LFP-51V100,13,PCS,607217
+SE/26-27/4111,01-08-2026,Ashwa Logistics LLP,SE-AU-LFP-12V100,13,PCS,459147
+SE/26-27/4112,13-08-2026,Surya Energy Traders,SE-3W-LFP-51V100,27,PCS,1101816
+SE/26-27/4113,2026-07-16,Pragati Tools &amp; Hardware,SE-2W-LFP-48V30,85,PCS,2800240
+SE/26-27/4114,06-07-2026,Yantra EV Retail,SE-3W-LFP-51V100,25,PCS,579750
+SE/26-27/4115,14-08-2026,Surya Energy Traders,SE-PT-NMC-11V2,384,PCS,2075904
+SE/26-27/4116,2026-07-12,Surya Energy Traders,SE-IN-LFP-24V100,6,PCS,29256
+SE/26-27/4117,28-09-2026,Ashwa Logistics LLP,SE-AU-LA-12V65,29,PCS,566979
+SE/26-27/4118,19-08-2026,Pragati Tools &amp; Hardware,SE-AU-LA-12V65,52,PCS,1620164
+SE/26-27/4119,2026-07-22,Surya Energy Traders,SE-2W-NMC-60V26,29,PCS,440800
+SE/26-27/4120,06-08-2026,Nandi Rickshaw Works,SE-AU-LFP-12V100,16,PCS,424336
+SE/26-27/4121,11-07-2026,Surya Energy Traders,SE-3W-LFP-51V100,9,PCS,332172
+SE/26-27/4122,2026-07-18,Chetak Motors Dealership,SE-2W-NMC-60V26,70,PCS,3303580
+SE/26-27/4123,15-08-2026,Vindhya Telecom Infra,SE-3W-LFP-51V100,25,PCS,269750
+SE/26-27/4124,23-07-2026,Nandi Rickshaw Works,SE-2W-LFP-48V30,39,PCS,1274598
+SE/26-27/4125,2026-09-14,Kaveri Power Solutions,SE-IN-LFP-24V100,4,PCS,4672
+SE/26-27/4126,23-08-2026,Ashwa Logistics LLP,SE-2W-LFP-48V30,88,PCS,802912
+SE/26-27/4127,04-09-2026,Shree Mobility Pvt Ltd,SE-PT-NMC-11V2,396,PCS,18018792
+SE/26-27/4128,2026-09-10,Vindhya Telecom Infra,SE-IN-LFP-48V200,7,PCS,187103
+SE/26-27/4129,31-08-2026,Nandi Rickshaw Works,SE-2W-LFP-48V30,101,PCS,1472681
+SE/26-27/4130,21-07-2026,Pragati Tools &amp; Hardware,SE-3W-LFP-51V100,7,PCS,53263
+SE/26-27/4131,2026-09-11,Pragati Tools &amp; Hardware,SE-2W-LFP-48V30,39,PCS,214812
+SE/26-27/4132,17-09-2026,Kaveri Power Solutions,SE-2W-LFP-48V-30AH,68,PCS,2745160
+SE/26-27/4133,30-08-2026,Yantra EV Retail,SE-2W-NMC-60V26,30,PCS,943170
+SE/26-27/4134,2026-08-31,Yantra EV Retail,SE-3W-LFP-51V100,13,PCS,98748
+SE/26-27/4135,13-08-2026,Kaveri Power Solutions,SE-AU-LA-12V65,57,PCS,2636478
+SE/26-27/4136,05-09-2026,Chetak Motors Dealership,SE-2W-LFP-48V-30AH,22,PCS,231154
+SE/26-27/4137,2026-09-08,Chetak Motors Dealership,SE-PT-NMC-11V2,93,PCS,4002162
+SE/26-27/4138,28-09-2026,Deccan Auto Spares,SE-2W-LFP-48V30,53,PCS,821500
+SE/26-27/4139,08-09-2026,Pragati Tools &amp; Hardware,SE-3W-LFP-60V120,18,PCS,739584
+SE/26-27/4140,2026-07-25,Vindhya Telecom Infra,SE-IN-LFP-96V400,2,PCS,28002
+SE/26-27/4141,02-09-2026,Shree Mobility Pvt Ltd,SE-3W-LFP-51V100,15,PCS,288165
+SE/26-27/4142,03-08-2026,Ashwa Logistics LLP,SE-3W-LFP-51V100,10,PCS,302090
+SE/26-27/4143,2026-08-14,Yantra EV Retail,SE-IN-LFP-96V400,3,PCS,22782
+SE/26-27/4144,30-08-2026,Surya Energy Traders,SE-2W-LFP-48V30,45,PCS,1454490
+SE/26-27/4102,16-08-2026,Chetak Motors Dealership,se 2w/lfp/48v30,94,PCS,315558
+SE/26-27/4103,25-08-2026,Yantra EV Retail,se 2w/lfp/48v30,73,PCS,348429
+</script>
+</article>
+<article class="file">
+  <header>
+    <div>
+      <h3>build_sheet.csv</h3>
+      <p>What was produced, and anything actually weighed on the shop floor.</p>
+    </div>
+    <button class="copy" data-for="build_sheet.csv">Copy CSV</button>
+  </header>
+  <div class="meta">10 rows</div>
+  <pre class="peek">build_date,sku_code,quantity_built,unit,category,weighed_total_kg
+2026-09-27,SE-2W-LFP-48V30,895,PCS,EV,10024.000
+2026-09-26,SE-2W-NMC-60V26,194,PCS,EV,1901.200
+2026-09-28,SE-3W-LFP-51V100,144,PCS,INDUSTRIAL,
+2026-07-21,SE-3W-LFP-60V120,22,PCS,EV,
+2026-07-31,SE-AU-LFP-12V100,29,PCS,AUTOMOTIVE,362.500
+2026-07-28,SE-IN-LFP-24V100,13,PCS,INDUSTRIAL,338.000
+2026-09-25,SE-IN-LFP-48V200,7,PCS,INDUSTRIAL,672.000
+2026-08-25,SE-IN-LFP-96V400,7,PCS,INDUSTRIAL,2170.000
+2026-07-16,SE-PT-NMC-11V2,1171,PCS,PORTABLE,
+</pre>
+  <script type="text/plain" class="payload" data-file="build_sheet.csv">build_date,sku_code,quantity_built,unit,category,weighed_total_kg
+2026-09-27,SE-2W-LFP-48V30,895,PCS,EV,10024.000
+2026-09-26,SE-2W-NMC-60V26,194,PCS,EV,1901.200
+2026-09-28,SE-3W-LFP-51V100,144,PCS,INDUSTRIAL,
+2026-07-21,SE-3W-LFP-60V120,22,PCS,EV,
+2026-07-31,SE-AU-LFP-12V100,29,PCS,AUTOMOTIVE,362.500
+2026-07-28,SE-IN-LFP-24V100,13,PCS,INDUSTRIAL,338.000
+2026-09-25,SE-IN-LFP-48V200,7,PCS,INDUSTRIAL,672.000
+2026-08-25,SE-IN-LFP-96V400,7,PCS,INDUSTRIAL,2170.000
+2026-07-16,SE-PT-NMC-11V2,1171,PCS,PORTABLE,
+</script>
+</article>
+<article class="file">
+  <header>
+    <div>
+      <h3>discharge_log.csv</h3>
+      <p>One discharge of a used pack, for the health score. Real NASA cell, capacity column removed.</p>
+    </div>
+    <button class="copy" data-for="discharge_log.csv">Copy CSV</button>
+  </header>
+  <div class="meta">331 rows · showing 7 of 331 rows, Copy takes all</div>
+  <pre class="peek">time_s,voltage_v,current_a,temperature_c
+0.000,4.201780,-0.004728,23.1584
+9.391,4.201670,0.001265,23.1611
+19.547,4.004277,-1.988500,23.1868
+28.891,3.987137,-1.987215,23.2567
+38.250,3.973809,-1.989913,23.3289
+47.610,3.962390,-1.990540,23.4201
+…</pre>
+  <script type="text/plain" class="payload" data-file="discharge_log.csv">time_s,voltage_v,current_a,temperature_c
+0.000,4.201780,-0.004728,23.1584
+9.391,4.201670,0.001265,23.1611
+19.547,4.004277,-1.988500,23.1868
+28.891,3.987137,-1.987215,23.2567
+38.250,3.973809,-1.989913,23.3289
+47.610,3.962390,-1.990540,23.4201
+56.954,3.952391,-1.986200,23.5134
+66.266,3.943494,-1.987158,23.6190
+75.672,3.935331,-1.991349,23.7193
+85.032,3.927989,-1.987802,23.8425
+94.391,3.921020,-1.989523,23.9463
+103.719,3.914519,-1.986314,24.0476
+113.094,3.908308,-1.989519,24.1454
+122.438,3.902692,-1.986328,24.2589
+131.860,3.897280,-1.990823,24.3624
+141.204,3.891951,-1.990623,24.4721
+150.610,3.886945,-1.987711,24.5842
+159.954,3.882369,-1.989363,24.6769
+169.344,3.877750,-1.990347,24.7902
+178.657,3.873253,-1.990108,24.8924
+188.032,3.868983,-1.988226,25.0122
+197.407,3.865044,-1.989799,25.1179
+206.813,3.860985,-1.989689,25.2230
+216.188,3.857367,-1.990266,25.3207
+225.579,3.853580,-1.988905,25.4093
+234.907,3.849994,-1.988947,25.5190
+244.266,3.846510,-1.988060,25.6220
+253.641,3.842929,-1.985966,25.7308
+263.047,3.839758,-1.990012,25.8172
+272.391,3.836494,-1.988851,25.9162
+281.766,3.833412,-1.990076,26.0215
+291.125,3.830495,-1.987827,26.1122
+300.469,3.827251,-1.988083,26.2149
+309.813,3.824224,-1.990117,26.3223
+319.188,3.821300,-1.992120,26.4085
+328.547,3.818355,-1.988643,26.5012
+337.969,3.815383,-1.986229,26.6055
+347.282,3.812402,-1.986570,26.6927
+356.625,3.809254,-1.989530,26.7915
+366.032,3.806286,-1.988546,26.8830
+375.407,3.803378,-1.988181,26.9776
+384.797,3.800231,-1.989290,27.0781
+394.157,3.797071,-1.989974,27.1647
+403.532,3.793935,-1.987811,27.2561
+412.907,3.790869,-1.987452,27.3484
+422.266,3.787811,-1.988248,27.4381
+431.657,3.784462,-1.988974,27.5302
+441.047,3.781447,-1.990415,27.6122
+450.375,3.777912,-1.992269,27.7009
+459.735,3.775079,-1.991217,27.7952
+469.110,3.771760,-1.988387,27.8729
+478.454,3.768357,-1.990419,27.9618
+487.829,3.765238,-1.989810,28.0435
+497.204,3.761685,-1.987182,28.1331
+506.547,3.758239,-1.985169,28.2015
+515.954,3.754859,-1.990108,28.2794
+525.344,3.751414,-1.985005,28.3319
+534.688,3.748514,-1.990529,28.4163
+544.032,3.744849,-1.987784,28.4755
+553.391,3.741428,-1.990280,28.5484
+562.750,3.738410,-1.987489,28.6066
+572.172,3.734985,-1.988057,28.6587
+581.594,3.731772,-1.987835,28.6961
+590.922,3.728741,-1.989583,28.7485
+600.266,3.725579,-1.987324,28.7864
+609.641,3.722848,-1.990207,28.8147
+619.047,3.719817,-1.988854,28.8379
+628.391,3.717006,-1.989201,28.8681
+637.813,3.714079,-1.987100,28.8993
+647.250,3.711052,-1.989303,28.9258
+656.641,3.708644,-1.988335,28.9537
+666.032,3.705761,-1.985993,28.9624
+675.360,3.703205,-1.989080,28.9820
+684.735,3.700466,-1.988201,28.9937
+694.125,3.697881,-1.988824,29.0015
+703.485,3.695188,-1.989421,29.0313
+712.860,3.692610,-1.987535,29.0327
+722.219,3.689949,-1.990781,29.0414
+731.625,3.687626,-1.988276,29.0417
+740.954,3.685063,-1.990894,29.0602
+750.329,3.682475,-1.987195,29.0703
+759.704,3.680148,-1.989752,29.0733
+769.063,3.677632,-1.989492,29.0924
+778.438,3.675110,-1.989074,29.0890
+787.797,3.672844,-1.987264,29.1015
+797.141,3.670122,-1.986451,29.1153
+806.500,3.667991,-1.987611,29.1238
+815.797,3.665514,-1.990496,29.1391
+825.235,3.662979,-1.989069,29.1516
+834.641,3.660619,-1.990067,29.1648
+844.016,3.658270,-1.991884,29.1707
+853.329,3.655960,-1.988209,29.1957
+862.719,3.653506,-1.990180,29.2136
+872.125,3.651082,-1.988620,29.2302
+881.500,3.648704,-1.989372,29.2606
+890.844,3.646467,-1.990576,29.2920
+900.188,3.644178,-1.990434,29.3005
+909.547,3.641894,-1.989556,29.3381
+918.891,3.639405,-1.989664,29.3472
+928.329,3.637215,-1.989581,29.3703
+937.719,3.634994,-1.988002,29.3959
+947.094,3.632740,-1.988816,29.4249
+956.422,3.630350,-1.991261,29.4715
+965.829,3.628279,-1.987631,29.5074
+975.157,3.626189,-1.989963,29.5555
+984.516,3.623925,-1.988845,29.5679
+993.860,3.621711,-1.989340,29.6008
+1003.219,3.619493,-1.989441,29.6447
+1012.610,3.617494,-1.987765,29.6866
+1021.969,3.615289,-1.987023,29.7171
+1031.391,3.613234,-1.987652,29.7426
+1040.735,3.611129,-1.988664,29.7822
+1050.094,3.608758,-1.990012,29.8300
+1059.469,3.606846,-1.991145,29.8537
+1068.860,3.604769,-1.990237,29.8905
+1078.219,3.602703,-1.987423,29.9256
+1087.563,3.600755,-1.988519,29.9577
+1096.938,3.598509,-1.991504,30.0092
+1106.297,3.596493,-1.989537,30.0501
+1115.688,3.594768,-1.988359,30.0829
+1125.047,3.592575,-1.988586,30.1182
+1134.438,3.590443,-1.988607,30.1584
+1143.797,3.588564,-1.991177,30.1906
+1153.188,3.586546,-1.989849,30.2265
+1162.532,3.584832,-1.988651,30.2705
+1171.907,3.582790,-1.989389,30.3203
+1181.266,3.580897,-1.989071,30.3597
+1190.641,3.578996,-1.990137,30.4117
+1200.000,3.577060,-1.988811,30.4390
+1209.360,3.575269,-1.988569,30.4687
+1218.735,3.573608,-1.990554,30.5164
+1228.110,3.571648,-1.990487,30.5450
+1237.469,3.569590,-1.987151,30.5856
+1246.875,3.567859,-1.987950,30.6073
+1256.204,3.566108,-1.989954,30.6533
+1265.594,3.564304,-1.988313,30.6964
+1274.954,3.562621,-1.990054,30.7248
+1284.329,3.560935,-1.991179,30.7618
+1293.719,3.558966,-1.990077,30.8063
+1303.079,3.557274,-1.989029,30.8388
+1312.438,3.555600,-1.988363,30.8760
+1321.797,3.553941,-1.986561,30.9088
+1331.188,3.552043,-1.988951,30.9341
+1340.532,3.550545,-1.989088,30.9902
+1349.907,3.548923,-1.991773,31.0006
+1359.266,3.547105,-1.985578,31.0526
+1368.625,3.545690,-1.988685,31.0967
+1378.032,3.543931,-1.988590,31.1342
+1387.344,3.542370,-1.990396,31.1629
+1396.750,3.540773,-1.986717,31.2005
+1406.110,3.539293,-1.990707,31.2264
+1415.516,3.537623,-1.988758,31.2662
+1424.891,3.536336,-1.989150,31.2924
+1434.282,3.534599,-1.992113,31.3276
+1443.641,3.533148,-1.989841,31.3965
+1453.141,3.531582,-1.988790,31.4358
+1462.500,3.529899,-1.987908,31.4534
+1471.844,3.528765,-1.991032,31.4907
+1481.219,3.527157,-1.989431,31.5346
+1490.579,3.525550,-1.989419,31.5583
+1499.938,3.524205,-1.988665,31.5914
+1509.297,3.522829,-1.991073,31.6290
+1518.735,3.521347,-1.987412,31.6779
+1528.063,3.520059,-1.989317,31.7015
+1537.438,3.518409,-1.989777,31.7420
+1546.829,3.517119,-1.987347,31.7877
+1556.172,3.515694,-1.990330,31.8089
+1565.516,3.514577,-1.990481,31.8276
+1574.922,3.512876,-1.987093,31.8373
+1584.282,3.511723,-1.989769,31.9025
+1593.610,3.510268,-1.987878,31.9502
+1602.969,3.508963,-1.987112,31.9725
+1612.375,3.507946,-1.990582,32.0000
+1621.766,3.506403,-1.987980,31.9900
+1631.141,3.505335,-1.989884,32.0833
+1640.516,3.503946,-1.991157,32.0775
+1649.875,3.502794,-1.992729,32.1446
+1659.235,3.501127,-1.988947,32.1445
+1668.594,3.499846,-1.991689,32.1961
+1677.954,3.498720,-1.987519,32.1991
+1687.360,3.497423,-1.989253,32.2411
+1696.750,3.496139,-1.990063,32.2900
+1706.079,3.494951,-1.989124,32.3173
+1715.438,3.493846,-1.989659,32.3685
+1724.813,3.492442,-1.991099,32.3909
+1734.204,3.491371,-1.987957,32.4336
+1743.579,3.489901,-1.989185,32.4653
+1752.907,3.489068,-1.989981,32.5055
+1762.297,3.487391,-1.987163,32.5067
+1771.704,3.486316,-1.988972,32.5207
+1781.110,3.485118,-1.989646,32.5661
+1790.579,3.483967,-1.988999,32.6004
+1799.954,3.482556,-1.989268,32.6259
+1809.313,3.481550,-1.986708,32.6543
+1818.625,3.480157,-1.988329,32.7213
+1828.016,3.478930,-1.992962,32.7529
+1837.391,3.477775,-1.987756,32.7931
+1846.766,3.476603,-1.988188,32.8312
+1856.141,3.475392,-1.990505,32.8635
+1865.547,3.474124,-1.989264,32.9162
+1874.938,3.472918,-1.988819,32.9346
+1884.329,3.471754,-1.987424,32.9760
+1893.719,3.470552,-1.990009,33.0009
+1903.094,3.469181,-1.990235,33.0278
+1912.500,3.467934,-1.989410,33.0722
+1921.860,3.466810,-1.989349,33.1075
+1931.297,3.465626,-1.986890,33.1552
+1940.641,3.464337,-1.990684,33.1781
+1950.000,3.463035,-1.989957,33.2132
+1959.313,3.461929,-1.987293,33.2661
+1968.688,3.460545,-1.991585,33.3169
+1978.110,3.459509,-1.987732,33.3368
+1987.469,3.458141,-1.988817,33.3646
+1996.860,3.456822,-1.988287,33.4278
+2006.250,3.455593,-1.988263,33.4811
+2015.672,3.454325,-1.988426,33.4712
+2025.016,3.453077,-1.989583,33.5118
+2034.360,3.451729,-1.988376,33.5171
+2043.735,3.450475,-1.990138,33.5862
+2053.094,3.449070,-1.987778,33.6328
+2062.422,3.447884,-1.989453,33.6843
+2071.813,3.446704,-1.987465,33.6712
+2081.204,3.445057,-1.992023,33.6848
+2090.547,3.443752,-1.988698,33.7706
+2099.938,3.442552,-1.988508,33.7775
+2109.313,3.441238,-1.988063,33.8171
+2118.704,3.439804,-1.989586,33.8674
+2128.047,3.438354,-1.988717,33.9102
+2137.438,3.436950,-1.990958,33.9652
+2146.766,3.435630,-1.989520,33.9803
+2156.125,3.434155,-1.989913,34.0166
+2165.485,3.432671,-1.988589,34.0738
+2174.860,3.431172,-1.990912,34.0932
+2184.235,3.429900,-1.988048,34.1387
+2193.579,3.428424,-1.987738,34.1889
+2202.985,3.426907,-1.990365,34.2173
+2212.344,3.425355,-1.989928,34.2479
+2221.704,3.423825,-1.990710,34.2780
+2231.047,3.422377,-1.992520,34.3408
+2240.407,3.420814,-1.988703,34.3736
+2249.829,3.419204,-1.990045,34.3956
+2259.172,3.417476,-1.987878,34.4351
+2268.532,3.416025,-1.987346,34.4831
+2277.907,3.414522,-1.989979,34.5045
+2287.282,3.412857,-1.989010,34.5627
+2296.610,3.411026,-1.988324,34.6369
+2305.969,3.409287,-1.990373,34.6721
+2315.391,3.407816,-1.990182,34.7141
+2324.719,3.405937,-1.988697,34.7511
+2334.094,3.404281,-1.990983,34.7776
+2343.485,3.402315,-1.990333,34.8416
+2352.844,3.400805,-1.989078,34.8609
+2362.219,3.398588,-1.992140,34.8946
+2371.579,3.396683,-1.990079,34.9765
+2380.954,3.394949,-1.989871,35.0006
+2390.360,3.392897,-1.989795,35.0468
+2399.766,3.391052,-1.985793,35.0379
+2409.110,3.388720,-1.990343,35.0905
+2418.422,3.386678,-1.989759,35.1492
+2427.829,3.384527,-1.990068,35.1783
+2437.188,3.382274,-1.991734,35.2750
+2446.579,3.380018,-1.989432,35.3342
+2455.938,3.377653,-1.988955,35.3364
+2465.297,3.375195,-1.988996,35.3409
+2474.641,3.372616,-1.991024,35.4334
+2484.032,3.370003,-1.988939,35.4745
+2493.422,3.367354,-1.989669,35.5137
+2502.766,3.364644,-1.988386,35.5754
+2512.157,3.361659,-1.987628,35.6296
+2521.485,3.358760,-1.987892,35.6563
+2530.860,3.355660,-1.987345,35.7167
+2540.219,3.352554,-1.989897,35.7693
+2549.625,3.349147,-1.990398,35.8321
+2558.969,3.345663,-1.989618,35.8419
+2568.344,3.341985,-1.989233,35.8934
+2577.688,3.338260,-1.985068,35.9577
+2587.063,3.334103,-1.991227,36.0188
+2596.469,3.330247,-1.993754,36.0526
+2605.813,3.325715,-1.987578,36.1157
+2615.188,3.321103,-1.985902,36.1464
+2624.594,3.316104,-1.990225,36.2116
+2633.938,3.311153,-1.990004,36.2867
+2643.266,3.305606,-1.990990,36.3429
+2652.657,3.300008,-1.989176,36.3941
+2662.000,3.293913,-1.989110,36.4558
+2671.360,3.287586,-1.990185,36.5098
+2680.766,3.280812,-1.989453,36.5636
+2690.141,3.273433,-1.989576,36.6249
+2699.469,3.265974,-1.988346,36.6536
+2708.844,3.258070,-1.991245,36.7355
+2718.407,3.249464,-1.989677,36.7966
+2727.954,3.240511,-1.988376,36.9104
+2737.485,3.230692,-1.988441,36.9315
+2747.063,3.220495,-1.988785,36.9813
+2756.610,3.209712,-1.988633,37.0980
+2766.063,3.198164,-1.990535,37.1742
+2775.594,3.185992,-1.988046,37.2652
+2785.094,3.173123,-1.988853,37.3112
+2794.563,3.159482,-1.988104,37.3975
+2804.094,3.144763,-1.986600,37.4712
+2813.594,3.129271,-1.987988,37.5110
+2823.235,3.112353,-1.987748,37.5754
+2832.891,3.094004,-1.989104,37.6843
+2842.594,3.074715,-1.989307,37.7996
+2852.235,3.053994,-1.991196,37.8939
+2861.844,3.031335,-1.990910,37.9264
+2871.500,3.006858,-1.988025,38.0731
+2881.141,2.979506,-1.986959,38.1602
+2890.766,2.949481,-1.985823,38.2627
+2900.438,2.916168,-1.988206,38.3717
+2910.079,2.879603,-1.988387,38.5342
+2919.704,2.839855,-1.991046,38.6717
+2929.344,2.795298,-1.988219,38.7796
+2938.985,2.743372,-1.989956,38.8963
+2948.625,2.679061,-1.989914,39.0475
+2958.313,2.593910,-1.991418,39.2654
+2967.969,2.475574,-1.990098,39.4517
+2977.610,2.308718,-1.988572,39.6123
+2987.235,2.100775,-1.987685,39.9032
+2997.110,2.813065,-0.001510,40.1547
+3006.907,2.932036,0.000760,40.1650
+3016.719,3.003002,-0.003419,40.1455
+3026.500,3.058689,-0.004648,40.0219
+3036.219,3.106123,-0.002492,39.8682
+3046.000,3.147352,-0.002517,39.6873
+3055.844,3.182499,0.000063,39.6470
+3065.625,3.211561,-0.003079,39.3797
+3075.454,3.236840,-0.002741,39.2561
+3085.313,3.258836,-0.005443,39.0861
+3095.094,3.278208,-0.004172,38.8852
+</script>
+</article>
+
+  <h3 style="margin-top:32px">Running it</h3>
+  <p class="note">Python 3.11 or newer and <code>uv</code>. The application
+  binds to 127.0.0.1 and opens nothing else.</p>
+  <span class="cmd">git clone &lt;your repo&gt; ecoepr &amp;&amp; cd ecoepr</span>
+  <span class="cmd">uv sync</span>
+  <span class="cmd">uv run pytest</span>
+  <span class="cmd">uv run python -m ecoepr.web.app</span>
+  <p class="note">Then open <code>http://127.0.0.1:8371</code>. There is a
+  <strong>Load the demo quarter</strong> button on the first screen if you
+  would rather not paste anything, and sample discharge logs on the Health
+  screen.</p>
+</section>
+
+<section>
+  <p class="eyebrow">Not done</p>
+  <h2>What this does not do yet.</h2>
+  <p>Submitting to the CPCB portal — there is no public API and the
+  credentials are the producer's. Custody tracking, which is the next product.
+  A Tally adapter, which needs one real export before it can be written
+  properly.</p>
+  <div class="flag">
+    <strong>The filing dates in the calendar are placeholders.</strong>
+    A quarterly return is assumed due 30 days after the quarter ends and the
+    annual return on 30 June. Neither has been confirmed against the Battery
+    Waste Management Rules or a CPCB notice, every row is marked unverified,
+    and the screen says so. A compliance tool showing a confident wrong date
+    is worse than one showing none, because the user stops checking.
+  </div>
+  <p class="note">The four BWMR categories and the chemistry list come from
+  our own requirements document, not from CPCB, and have not been checked
+  against the Guidance Manual for Producers. The grade bands A to D on the
+  health score are a product decision, not a standard.</p>
+</section>
+</div>
+
+<div class="wrap">
+<footer>
+  BatteryMind — Aryan Shah, Om Chaudhari, Fenny Shah.
+  EcoEPR runs locally; nothing on this page is a live instance.
+  Health-score training data: NASA Ames PCoE Li-ion Battery Aging
+  (Saha &amp; Goebel, 2007) and Oxford Battery Degradation Dataset 1
+  (Birkl, 2017, Howey Research Group, ODbL 1.0).
+</footer>
+</div>
+
+<script>
+document.querySelectorAll("button.copy").forEach(function (button) {
+  button.addEventListener("click", function () {
+    var name = button.getAttribute("data-for");
+    var holder = document.querySelector('.payload[data-file="' + name + '"]');
+    if (!holder) { return; }
+    navigator.clipboard.writeText(holder.textContent).then(function () {
+      var was = button.textContent;
+      button.textContent = "Copied — save as " + name;
+      button.classList.add("done");
+      setTimeout(function () {
+        button.textContent = was;
+        button.classList.remove("done");
+      }, 2600);
+    }).catch(function () {
+      button.textContent = "Select the text below and copy";
+    });
+  });
+});
+</script>
+</body>
+</html>

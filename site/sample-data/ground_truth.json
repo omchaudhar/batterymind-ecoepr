@@ -1,0 +1,84 @@
+{
+  "categories": {
+    "AUTOMOTIVE": {
+      "confidence": "HIGH",
+      "total_mass_kg": "362.500",
+      "unit_count": "29"
+    },
+    "EV": {
+      "confidence": "LOW",
+      "total_mass_kg": "19090.400",
+      "unit_count": "1254"
+    },
+    "INDUSTRIAL": {
+      "confidence": "HIGH",
+      "total_mass_kg": "3180.000",
+      "unit_count": "27"
+    },
+    "PORTABLE": {
+      "confidence": "HIGH",
+      "total_mass_kg": "737.730",
+      "unit_count": "1171"
+    }
+  },
+  "expected": {
+    "alias": {
+      "codes": {
+        "R1_UNRESOLVED_SKU": "BLOCKER"
+      },
+      "collateral": [
+        "R5_QTY_VARIANCE",
+        "R7_ORPHAN_PRODUCTION"
+      ]
+    },
+    "category_conflict": {
+      "codes": {
+        "R4_CATEGORY_CONFLICT": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "duplicate_lines": {
+      "codes": {
+        "R7_DUPLICATE_LINE": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "no_weight": {
+      "codes": {
+        "R3_NO_WEIGHT": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "qty_variance": {
+      "codes": {
+        "R5_QTY_VARIANCE": "BLOCKER"
+      },
+      "collateral": []
+    },
+    "stale_weight": {
+      "codes": {
+        "R3_STALE_WEIGHT": "WARNING"
+      },
+      "collateral": []
+    }
+  },
+  "faults_enabled": [
+    "alias",
+    "category_conflict",
+    "duplicate_lines",
+    "no_weight",
+    "qty_variance",
+    "stale_weight"
+  ],
+  "mass_source": "SALES",
+  "notes": [
+    "Ground truth is computed by construction, never by running the engine.",
+    "Duplicated lines are counted in the figure; the BLOCKER reports them.",
+    "A clean fixture must produce zero BLOCKERs and HIGH confidence."
+  ],
+  "period": "2026Q2",
+  "period_end": "2026-09-30",
+  "period_start": "2026-07-01",
+  "producer": "Samarth Energy Systems Private Limited",
+  "seed": 7
+}

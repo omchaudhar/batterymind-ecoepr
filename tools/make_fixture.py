@@ -250,7 +250,9 @@ def _confidence_for(
     return Confidence.HIGH
 
 
-def generate(period: str, seed: int, faults: list[str]) -> Fixture:
+def generate(
+    period: str, seed: int, faults: list[str], line_count: int = 520
+) -> Fixture:
     financial_year, quarter = parse_period(period)
     start, end = quarter_bounds(financial_year, quarter)
     rng = random.Random(seed)
@@ -336,7 +338,7 @@ def generate(period: str, seed: int, faults: list[str]) -> Fixture:
     invoice_counter = 4100
     days = (end - start).days
 
-    for index in range(520):
+    for index in range(line_count):
         spec = rng.choice(weighted)
         row_master = master[spec.code]
         invoice_counter += 1
@@ -759,9 +761,15 @@ def main(argv: list[str] | None = None) -> int:
         + ", ".join(ALL_FAULTS),
     )
     parser.add_argument("--out", required=True, help="output directory")
+    parser.add_argument(
+        "--lines", type=int, default=520,
+        help="sales lines to emit; a small set is easier to read in a demo",
+    )
     args = parser.parse_args(argv)
 
-    fixture = generate(args.quarter, args.seed, parse_faults(args.faults))
+    fixture = generate(
+        args.quarter, args.seed, parse_faults(args.faults), line_count=args.lines
+    )
     out = write(fixture, args.out)
 
     print(f"{PRODUCER}")
