@@ -539,7 +539,8 @@ def test_the_calendar_cites_the_rule_behind_every_date(client):
     assert page.status_code == 200
     assert "Rule 4(7)" in page.text
     assert "S.O. 4669(E)" in page.text
-    assert "cpcb.gov.in" in page.text
+    assert "S.O. 3984(E)" in page.text
+    assert "moef.gov.in" in page.text, "the citation links to the gazette itself"
 
 
 def test_the_calendar_does_not_invent_a_quarterly_return(client):

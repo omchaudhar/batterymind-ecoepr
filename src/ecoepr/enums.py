@@ -53,7 +53,8 @@ class BwmrCategory(StrEnum):
     battery master already records pack weight, so that is checkable. The
     engine does not check it yet.
 
-    Source: https://cpcb.gov.in/uploads/hwmd/Battery-WasteManagementRules-2022.pdf
+    Source: S.O. 3984(E) of 22 August 2022, gazette text at
+    https://thc.nic.in/Central%20Governmental%20Rules/Battery%20Waste%20Management%20Rules,%202022.pdf
     """
 
     PORTABLE = "PORTABLE"

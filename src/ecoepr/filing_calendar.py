@@ -32,11 +32,16 @@ Quarters stay on this screen because reconciling four times a year is the right
 working rhythm and the CPCB portal itself takes sales data per quarter. They
 are marked as the producer's own close, carry no due date, and say so.
 
-Sources, both official:
-- Gazette text of the principal rules, CPCB:
-  https://cpcb.gov.in/uploads/hwmd/Battery-WasteManagementRules-2022.pdf
+The principal rules are S.O. 3984(E), MoEFCC, New Delhi, 22 August 2022.
+Sources read, both on government domains:
+- Gazette text of the principal rules:
+  https://thc.nic.in/Central%20Governmental%20Rules/Battery%20Waste%20Management%20Rules,%202022.pdf
 - S.O. 4669(E), Battery Waste Management (Amendment) Rules, 2023, MoEFCC:
   https://moef.gov.in/uploads/pdf-uploads/pdf_6765683bdda891.04112319.pdf
+
+CPCB publishes the principal rules at
+cpcb.gov.in/uploads/hwmd/Battery-WasteManagementRules-2022.pdf, but that path
+now serves the redesigned site's shell rather than the PDF.
 
 Amendments through S.O. 958(E) of 24 February 2025 were read: none of them
 touch rule 4(7), rule 4(11) or the 30 June date. If that changes, change
