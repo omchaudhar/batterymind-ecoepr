@@ -32,6 +32,14 @@ Phase 1 is done when "running the engine on the fixture reproduces the known
 mass per category and finds every injected fault, with no false blockers." Both
 halves are asserted in `tests/test_engine_acceptance.py`.
 
+## The site
+
+`docs/` is a static page about the product, published by GitHub Pages at
+<https://omchaudhar.github.io/batterymind-ecoepr/>. It carries the real
+screenshots, the validated numbers, and `docs/sample-data/` — a 46-line
+quarter with six faults injected, small enough to read and enough to make six
+distinct rules fire.
+
 ## Quick start
 
 ```bash
