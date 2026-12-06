@@ -532,16 +532,27 @@ def test_the_audit_pack_needs_no_headless_browser(reconciled):
 # --- Calendar ------------------------------------------------------------
 
 
-def test_the_calendar_says_its_dates_are_not_confirmed(client):
-    """A compliance tool showing a confident wrong date is worse than one
-    showing none, because the user stops checking."""
+def test_the_calendar_cites_the_rule_behind_every_date(client):
+    """A date on a compliance screen is a claim about the law. It carries the
+    rule it came from, where the user can read it."""
     page = client.get("/calendar")
     assert page.status_code == 200
-    assert "These dates are not confirmed" in page.text
-    assert "unverified" in page.text
+    assert "Rule 4(7)" in page.text
+    assert "S.O. 4669(E)" in page.text
+    assert "cpcb.gov.in" in page.text
 
 
-def test_a_final_run_shows_as_filed_on_the_calendar(reconciled):
+def test_the_calendar_does_not_invent_a_quarterly_return(client):
+    """The screen used to show a producer four quarterly returns a year. The
+    Rules impose none; Form 4 binds recyclers and refurbishers."""
+    page = client.get("/calendar")
+    assert "no statutory date" in page.text.lower()
+    assert "Q1 close" in page.text and "Q1 return" not in page.text
+
+
+def test_a_fully_reconciled_year_is_ready_but_not_called_filed(reconciled):
+    """`filed` would claim something about the CPCB portal that this tool
+    cannot see. It can only say the working is done."""
     from ecoepr.db import connect
     from ecoepr.engine import persist
     from ecoepr.enums import RunStatus
@@ -550,4 +561,6 @@ def test_a_final_run_shows_as_filed_on_the_calendar(reconciled):
     run = persist.latest_run(conn)
     persist.set_run_status(conn, run["run_id"], RunStatus.FINAL)
 
-    assert "filed" in reconciled.get("/calendar").text
+    page = reconciled.get("/calendar").text
+    assert "reconciled" in page
+    assert "quarters final" in page

@@ -23,11 +23,12 @@
     <a href="/health" class="{{ 'on' if section == 'health' }}">Health</a>
   </nav>
   {% if next_due %}
-  <div class="due {{ next_due.status }}" title="Derived placeholder date — not confirmed against CPCB">
-    {% if next_due.status == 'filed' %}{{ next_due.period }} filed
-    {% elif next_due.days_left >= 0 %}{{ next_due.period }} due in {{ next_due.days_left }} days
-    {% else %}{{ next_due.period }} {{ -next_due.days_left }} days overdue{% endif %}
-  </div>
+  <a class="due {{ next_due.status }}" href="/calendar"
+     title="Form 1(C), due 30 June — rule 4(7), Battery Waste Management Rules, 2022">
+    {% if next_due.status == 'ready' %}{{ next_due.period }} ready to file
+    {% elif next_due.days_left >= 0 %}{{ next_due.period }} Form 1(C) in {{ next_due.days_left }} days
+    {% else %}{{ next_due.period }} Form 1(C) {{ -next_due.days_left }} days overdue{% endif %}
+  </a>
   {% endif %}
 </header>
 

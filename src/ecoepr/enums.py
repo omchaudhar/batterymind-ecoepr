@@ -29,8 +29,31 @@ class Chemistry(StrEnum):
 class BwmrCategory(StrEnum):
     """The four categories the Battery Waste Management Rules file against.
 
-    Taken as given from the PRD. Confirm against the CPCB Guidance Manual for
-    Producers before the audit pack ships (PRD section 12, open question 4).
+    Verified 2026-12-06 against rule 3(1) of the Battery Waste Management
+    Rules, 2022, quoted here so a reader can check the mapping without
+    leaving the code. None of the amendments through S.O. 958(E) of
+    24 February 2025 touch these four clauses.
+
+    - PORTABLE, rule 3(1)(t) - "Battery that is sealed, less than five
+      kilograms, not made for industrial purposes, electric vehicle or to be
+      used as an Automotive Battery".
+    - AUTOMOTIVE, rule 3(1)(b) - "any Battery used only for automotive
+      starter, lighting or ignition power".
+    - EV, rule 3(1)(j), "Electric vehicle battery" - "any Battery
+      specifically designed to provide traction to hybrid and electric
+      vehicles for road transport".
+    - INDUSTRIAL, rule 3(1)(r) - "any Battery designed for industrial uses,
+      excluding Portable battery, Electric vehicle battery and Automotive
+      battery. These may include sealed Battery (excluding potable battery);
+      unsealed Battery (excluding automotive Battery) and energy storage
+      system Battery".
+
+    Note what PORTABLE gives us that the others do not: a weight test. A
+    sealed pack of five kilograms or more is not a portable battery, and the
+    battery master already records pack weight, so that is checkable. The
+    engine does not check it yet.
+
+    Source: https://cpcb.gov.in/uploads/hwmd/Battery-WasteManagementRules-2022.pdf
     """
 
     PORTABLE = "PORTABLE"

@@ -135,7 +135,9 @@ nav.tabs .count {
 }
 .due.overdue { background: var(--crit-bg); color: var(--crit); border-color: transparent; }
 .due.imminent { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
-.due.filed { background: var(--good-bg); color: var(--good); border-color: transparent; }
+.due.ready { background: var(--good-bg); color: var(--good); border-color: transparent; }
+.due { text-decoration: none; }
+.due:hover { border-color: var(--ink-soft); }
 
 nav.subtabs {
   display: flex; gap: var(--s5); padding: 0 var(--s5);
@@ -253,7 +255,10 @@ tfoot th {
 .tag.WARNING, .tag.imminent, .tag.MEDIUM, .tag.ACCEPTED, .tag.ESTIMATED,
 .tag.DRAFT { background: var(--warn-bg); color: var(--warn); }
 .tag.INFO, .tag.upcoming, .tag.OPEN, .tag.DATASHEET { background: var(--info-bg); color: var(--info); }
-.tag.HIGH, .tag.RESOLVED, .tag.filed, .tag.FINAL, .tag.WEIGHED {
+/* A quarter close is work, not a deadline: no status colour, which is
+   reserved for things that are actually good or bad. */
+.tag.pending { background: var(--line-soft); color: var(--ink-soft); }
+.tag.HIGH, .tag.RESOLVED, .tag.ready, .tag.reconciled, .tag.FINAL, .tag.WEIGHED {
   background: var(--good-bg); color: var(--good);
 }
 
@@ -474,3 +479,15 @@ details.deriv summary { cursor: pointer; font-size: 13px; padding: 5px 0; color:
 }
 .scale-legend .swatch.est { background: var(--mark); }
 .scale-legend .swatch.band { background: var(--mark-soft); }
+
+/* ---- Citations on the filing calendar ---------------------------------- */
+
+dl.basis { margin: 0; }
+dl.basis dt {
+  font: 600 13px/1.5 var(--ui); color: var(--ink); margin-top: var(--s4);
+}
+dl.basis dt:first-child { margin-top: 0; }
+dl.basis dd {
+  margin: var(--s1) 0 0; max-width: 72ch;
+  font-size: 13px; line-height: 1.6; color: var(--ink-soft);
+}

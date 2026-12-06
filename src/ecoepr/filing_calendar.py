@@ -1,18 +1,47 @@
 """Filing dates with a countdown. Screen 7.
 
-**Read this before trusting a date on that screen.**
+**These dates are now verified against the Rules.** Until 2026-12-06 they were
+derived placeholders, and one of them was inventing an obligation that does not
+exist: the screen showed a producer four quarterly returns a year, each due
+thirty days after the quarter ended. There is no such thing.
 
-The deadlines here are *derived placeholders*, not law. We have not confirmed
-them against the Battery Waste Management Rules or a CPCB notice, so every
-`Deadline` carries `verified = False` and the `basis` string that produced it,
-and the screen says so where the user can see it.
+What the Battery Waste Management Rules, 2022 actually require of a *producer*:
 
-This follows a lesson from the earlier implementation of this product, which
-seeded regulatory figures and labelled them "SEED VALUE, unverified" - and was
-right to. A compliance tool that shows a confident wrong date is worse than
-one that shows no date, because the user stops checking. When the real dates
-are confirmed, set `verified = True` and cite the notice in `basis`; nothing
-else needs to change.
+- **Form 1(C)**, rule 4(7) as substituted by S.O. 4669(E) of 25 October 2023 -
+  "The Producer shall furnish a return regarding the Battery manufactured or
+  assembled or imported in the preceding financial year in Form 1(C) to the
+  Central Pollution Control Board on or before the 30th June of every year."
+  The same amendment retitled Form 1(C) to "return regarding Battery placed in
+  market" and made Sl. No. 6 read "Type of Battery placed in the market,
+  including the Battery put to self-use, with brand name and the total number
+  and weight of the Battery, as well as dry weight of Battery". That is the
+  filing this product computes.
+- **Form 3**, rule 4(11), and the heading of Form 3 as substituted by the same
+  amendment - "Annual returns to be submitted by Producer by 30th day of June
+  of the following financial year". Waste battery collected and recycled or
+  refurbished, plus pre-consumer waste battery under rule 4(2).
+
+Both are annual. Both fall on 30 June. A producer files no quarterly return.
+
+Quarterly returns exist in the Rules, in Form 4, but they bind *recyclers*
+(rule 9(3)) and *refurbishers* (rule 8(3)), and even for them the date is "by
+the end of the month succeeding the end of the quarter" - which is 31 days
+after three of the four Indian financial quarters, not thirty.
+
+Quarters stay on this screen because reconciling four times a year is the right
+working rhythm and the CPCB portal itself takes sales data per quarter. They
+are marked as the producer's own close, carry no due date, and say so.
+
+Sources, both official:
+- Gazette text of the principal rules, CPCB:
+  https://cpcb.gov.in/uploads/hwmd/Battery-WasteManagementRules-2022.pdf
+- S.O. 4669(E), Battery Waste Management (Amendment) Rules, 2023, MoEFCC:
+  https://moef.gov.in/uploads/pdf-uploads/pdf_6765683bdda891.04112319.pdf
+
+Amendments through S.O. 958(E) of 24 February 2025 were read: none of them
+touch rule 4(7), rule 4(11) or the 30 June date. If that changes, change
+`STATUTORY_DUE_MONTH_DAY` and the `basis` strings here; nothing else depends
+on them.
 """
 
 from __future__ import annotations
@@ -24,24 +53,46 @@ from dataclasses import dataclass
 from .dates import fy_bounds, fy_label, period_label, quarter_bounds
 from .enums import RunStatus
 
-QUARTERLY_RETURN = "QUARTERLY_RETURN"
-ANNUAL_RETURN = "ANNUAL_RETURN"
+FORM_1C = "FORM_1C"
+FORM_3 = "FORM_3"
+QUARTER_CLOSE = "QUARTER_CLOSE"
 
-#: Days after a quarter ends by which the quarterly return is assumed due.
-#: UNVERIFIED - see the module docstring.
-QUARTERLY_DAYS_AFTER_END = 30
+#: Month and day both producer returns fall due, after the financial year ends.
+#: Rule 4(7) and the heading of Form 3. See the module docstring.
+STATUTORY_DUE_MONTH_DAY = (6, 30)
 
-#: Month and day the annual return is assumed due, after the FY ends.
-#: UNVERIFIED - see the module docstring.
-ANNUAL_DUE_MONTH_DAY = (6, 30)
+_FORM_1C_BASIS = (
+    "Rule 4(7) of the Battery Waste Management Rules, 2022, as substituted by "
+    "S.O. 4669(E) dated 25 October 2023: a return on the Battery manufactured, "
+    "assembled or imported in the preceding financial year, in Form 1(C), on "
+    "or before the 30th June of every year."
+)
+_FORM_3_BASIS = (
+    "Rule 4(11) of the Battery Waste Management Rules, 2022, and the heading "
+    "of Form 3 as substituted by S.O. 4669(E): annual returns to be submitted "
+    "by the Producer by the 30th day of June of the following financial year."
+)
+_QUARTER_BASIS = (
+    "No statutory date. The Rules put no quarterly return on a producer - the "
+    "Form 4 quarterly return binds recyclers (rule 9(3)) and refurbishers "
+    "(rule 8(3)), not you. This is your own close, rolling up into the annual "
+    "return."
+)
 
-FILED = "filed"
+#: Statuses for a statutory deadline.
+READY = "ready"
 OVERDUE = "overdue"
 IMMINENT = "imminent"
 UPCOMING = "upcoming"
 
+#: Statuses for a quarter close, which is reconciled or it is not.
+RECONCILED = "reconciled"
+PENDING = "pending"
+
 #: Within this many days, a deadline is shown as imminent rather than upcoming.
 IMMINENT_DAYS = 14
+
+QUARTERS = (1, 2, 3, 4)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,12 +103,17 @@ class Deadline:
     quarter: int | None
     period_start: _dt.date
     period_end: _dt.date
-    due_on: _dt.date
+    #: None for a quarter close, which has no date in law.
+    due_on: _dt.date | None
     basis: str
+    #: True where `due_on` comes from the Rules rather than from us.
+    statutory: bool
     verified: bool = False
     run_id: int | None = None
     run_status: RunStatus | None = None
-    days_left: int = 0
+    #: Quarters of this financial year whose run is marked final, of four.
+    quarters_final: int = 0
+    days_left: int | None = None
     status: str = UPCOMING
 
     @property
@@ -67,45 +123,67 @@ class Deadline:
         return period_label(self.financial_year, self.quarter)
 
 
-def deadlines_for_fy(financial_year: int) -> list[Deadline]:
-    """The four quarterly returns and the annual return, unverified."""
-    out: list[Deadline] = []
-    for quarter in (1, 2, 3, 4):
-        start, end = quarter_bounds(financial_year, quarter)
-        out.append(
-            Deadline(
-                label=f"Q{quarter} return",
-                kind=QUARTERLY_RETURN,
-                financial_year=financial_year,
-                quarter=quarter,
-                period_start=start,
-                period_end=end,
-                due_on=end + _dt.timedelta(days=QUARTERLY_DAYS_AFTER_END),
-                basis=(
-                    f"quarter end + {QUARTERLY_DAYS_AFTER_END} days "
-                    "(assumed, not confirmed against CPCB)"
-                ),
-            )
-        )
-
+def statutory_deadlines_for_fy(financial_year: int) -> list[Deadline]:
+    """The two producer returns, both due 30 June after the year ends."""
     fy_start, fy_end = fy_bounds(financial_year)
-    month, day = ANNUAL_DUE_MONTH_DAY
-    out.append(
+    month, day = STATUTORY_DUE_MONTH_DAY
+    due = _dt.date(financial_year + 1, month, day)
+    return [
         Deadline(
-            label="Annual return",
-            kind=ANNUAL_RETURN,
+            label="Form 1(C) — battery placed on market",
+            kind=FORM_1C,
             financial_year=financial_year,
             quarter=None,
             period_start=fy_start,
             period_end=fy_end,
-            due_on=_dt.date(financial_year + 1, month, day),
-            basis=(
-                f"{day:02d}/{month:02d} after the financial year ends "
-                "(assumed, not confirmed against CPCB)"
-            ),
+            due_on=due,
+            basis=_FORM_1C_BASIS,
+            statutory=True,
+            verified=True,
+        ),
+        Deadline(
+            label="Form 3 — annual return",
+            kind=FORM_3,
+            financial_year=financial_year,
+            quarter=None,
+            period_start=fy_start,
+            period_end=fy_end,
+            due_on=due,
+            basis=_FORM_3_BASIS,
+            statutory=True,
+            verified=True,
+        ),
+    ]
+
+
+def quarter_closes_for_fy(financial_year: int) -> list[Deadline]:
+    """The four quarters to reconcile. Our rhythm, not a legal date."""
+    out: list[Deadline] = []
+    for quarter in QUARTERS:
+        start, end = quarter_bounds(financial_year, quarter)
+        out.append(
+            Deadline(
+                label=f"Q{quarter} close",
+                kind=QUARTER_CLOSE,
+                financial_year=financial_year,
+                quarter=quarter,
+                period_start=start,
+                period_end=end,
+                due_on=None,
+                basis=_QUARTER_BASIS,
+                statutory=False,
+                verified=True,
+                status=PENDING,
+            )
         )
-    )
     return out
+
+
+def deadlines_for_fy(financial_year: int) -> list[Deadline]:
+    """Everything this screen shows for one financial year."""
+    return quarter_closes_for_fy(financial_year) + statutory_deadlines_for_fy(
+        financial_year
+    )
 
 
 def _runs_by_period(conn: sqlite3.Connection) -> dict[tuple[int, int], sqlite3.Row]:
@@ -131,7 +209,7 @@ def calendar(
     financial_years: list[int] | None = None,
     as_of: _dt.date | None = None,
 ) -> list[Deadline]:
-    """Deadlines with a status and a countdown, soonest first."""
+    """Quarter closes and statutory deadlines, oldest period first."""
     as_of = as_of or _dt.date.today()
     from .dates import fy_of
 
@@ -143,44 +221,57 @@ def calendar(
     out: list[Deadline] = []
 
     for financial_year in financial_years:
-        for deadline in deadlines_for_fy(financial_year):
-            run = (
-                runs.get((deadline.financial_year, deadline.quarter))
-                if deadline.quarter is not None
-                else None
-            )
+        final_count = sum(
+            1
+            for quarter in QUARTERS
+            if (run := runs.get((financial_year, quarter))) is not None
+            and run["status"] == RunStatus.FINAL.value
+        )
+
+        for entry in deadlines_for_fy(financial_year):
+            if entry.statutory:
+                assert entry.due_on is not None
+                days_left = (entry.due_on - as_of).days
+                if final_count == len(QUARTERS):
+                    status = READY
+                elif days_left < 0:
+                    status = OVERDUE
+                elif days_left <= IMMINENT_DAYS:
+                    status = IMMINENT
+                else:
+                    status = UPCOMING
+                out.append(
+                    _with(
+                        entry,
+                        quarters_final=final_count,
+                        days_left=days_left,
+                        status=status,
+                    )
+                )
+                continue
+
+            run = runs.get((entry.financial_year, entry.quarter))
             run_status = RunStatus(run["status"]) if run is not None else None
-            days_left = (deadline.due_on - as_of).days
-
-            if run_status is RunStatus.FINAL:
-                status = FILED
-            elif days_left < 0:
-                status = OVERDUE
-            elif days_left <= IMMINENT_DAYS:
-                status = IMMINENT
-            else:
-                status = UPCOMING
-
             out.append(
-                Deadline(
-                    label=deadline.label,
-                    kind=deadline.kind,
-                    financial_year=deadline.financial_year,
-                    quarter=deadline.quarter,
-                    period_start=deadline.period_start,
-                    period_end=deadline.period_end,
-                    due_on=deadline.due_on,
-                    basis=deadline.basis,
-                    verified=deadline.verified,
+                _with(
+                    entry,
                     run_id=int(run["run_id"]) if run is not None else None,
                     run_status=run_status,
-                    days_left=days_left,
-                    status=status,
+                    quarters_final=final_count,
+                    status=(
+                        RECONCILED if run_status is RunStatus.FINAL else PENDING
+                    ),
                 )
             )
 
-    out.sort(key=lambda d: d.due_on)
+    out.sort(key=lambda d: (d.period_end, d.statutory, d.kind))
     return out
+
+
+def _with(entry: Deadline, **changes) -> Deadline:
+    from dataclasses import replace
+
+    return replace(entry, **changes)
 
 
 def next_due(
@@ -191,28 +282,26 @@ def next_due(
 ) -> Deadline | None:
     """The deadline worth putting in front of the user.
 
-    Not simply the oldest unfiled one. A fresh install has every past quarter
-    unfiled, so that rule surfaces a 2025 deadline nobody is working on and
-    the badge becomes noise the user learns to ignore.
+    Only a statutory one: a quarter close is work, not a date, and a countdown
+    to a date we invented was the whole problem here.
 
-    So: the deadline for the period being worked on, if there is one, and
-    otherwise the soonest that has not yet gone by. A long-past deadline is
-    only shown when nothing else applies.
+    Not simply the oldest unmet deadline either. A fresh install has every past
+    year unfiled, so that rule surfaces a 2025 date nobody is working on and the
+    badge becomes noise the user learns to ignore. So: the deadline for the year
+    being worked on, if there is one, and otherwise the soonest not yet passed.
     """
-    deadlines = calendar(conn, as_of=as_of)
+    deadlines = [d for d in calendar(conn, as_of=as_of) if d.statutory]
     if not deadlines:
         return None
 
-    if financial_year is not None and quarter is not None:
+    # Both returns fall on the same day; Form 1(C) is the one this tool feeds.
+    if financial_year is not None:
         for deadline in deadlines:
-            if (
-                deadline.financial_year == financial_year
-                and deadline.quarter == quarter
-            ):
+            if deadline.financial_year == financial_year and deadline.kind == FORM_1C:
                 return deadline
 
-    unfiled = [d for d in deadlines if d.status != FILED]
-    if not unfiled:
+    outstanding = [d for d in deadlines if d.status != READY and d.kind == FORM_1C]
+    if not outstanding:
         return None
-    ahead = [d for d in unfiled if d.days_left >= 0]
-    return ahead[0] if ahead else unfiled[-1]
+    ahead = [d for d in outstanding if (d.days_left or 0) >= 0]
+    return ahead[0] if ahead else outstanding[-1]

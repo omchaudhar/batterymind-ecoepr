@@ -30,7 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from .. import METHOD_VERSION, auditpack, filing_calendar, repo
-from ..dates import fy_label, parse_period, period_label, quarter_bounds
+from ..dates import fy_label, fy_of, parse_period, period_label, quarter_bounds
 from ..db import connect, dumps, loads
 from ..engine import persist
 from ..engine.context import ReconciliationConfig
@@ -910,12 +910,35 @@ def download_audit(run_id: int):
 @app.get("/calendar", response_class=HTMLResponse)
 def calendar_screen(request: Request):
     conn = db()
+    deadlines = filing_calendar.calendar(conn)
+
+    grouped: list[tuple[str, list]] = []
+    for deadline in deadlines:
+        label = fy_label(deadline.financial_year)
+        if not grouped or grouped[-1][0] != label:
+            grouped.append((label, []))
+        grouped[-1][1].append(deadline)
+
+    # One worked example of each basis string, so the citations appear once
+    # rather than on all twelve rows.
+    # "Q1 close" is a row label; the citation below is about every quarter.
+    basis_labels = {filing_calendar.QUARTER_CLOSE: "Quarter close"}
+    bases: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
+    for deadline in filing_calendar.deadlines_for_fy(fy_of(_dt.date.today())):
+        if deadline.kind not in seen:
+            seen.add(deadline.kind)
+            label = basis_labels.get(deadline.kind, deadline.label)
+            bases.append((deadline.kind, label, deadline.basis))
+
     return render(
         request,
         "calendar.html",
         conn=conn,
         nav="calendar",
-        deadlines=filing_calendar.calendar(conn),
+        deadlines=deadlines,
+        grouped=grouped,
+        bases=bases,
         today=_dt.date.today(),
     )
 

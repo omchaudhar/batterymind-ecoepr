@@ -297,7 +297,25 @@ Listed so they are not re-researched later.
   the build.
 - **Variance threshold.** The 2% default in R5 is a guess. Set it with the first pilot producer.
 - **Tally export shape.** Needs one real export before the adapter can be written properly.
-- **Portal field mapping.** Confirm against the Producers guidance manual that the categories in R4 match the submission form exactly.
+- **Portal field mapping.** ~~Confirm against the Producers guidance manual
+  that the categories in R4 match the submission form exactly.~~ **Closed
+  2026-12-06.** The four categories match rule 3(1), clauses (b) automotive,
+  (j) electric vehicle, (r) industrial and (t) portable, unamended through
+  S.O. 958(E) of 24 February 2025. The portal's own producer manual takes
+  sales data per quarter in **kilograms**, by battery type drawn from
+  Schedule II, which is what the engine produces.
+- **Filing dates.** **Closed 2026-12-06, and we had them wrong.** The build
+  assumed a quarterly producer return due 30 days after each quarter. There is
+  none. A producer files Form 1(C) — "return regarding Battery placed in
+  market", carrying the type, total number and weight — on or before 30 June
+  each year for the preceding financial year (rule 4(7), as substituted by
+  S.O. 4669(E) of 25 October 2023), and Form 3, the annual return, by 30 June
+  of the following financial year (rule 4(11)). Form 4 quarterly returns bind
+  recyclers (rule 9(3)) and refurbishers (rule 8(3)), not producers.
+  Quarterly reconciliation stays as the working rhythm; it is not a deadline.
+- **The portable weight test.** Rule 3(1)(t) makes "less than five kilograms"
+  part of the definition of a portable battery. The battery master records
+  pack weight, so this is checkable and the engine does not check it. Open.
 
 ## 13. Interview evidence behind each major decision
 

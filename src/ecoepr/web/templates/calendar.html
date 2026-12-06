@@ -2,41 +2,62 @@
 {% block title %}Calendar — EcoEPR{% endblock %}
 {% block body %}
 <h1>Filing calendar</h1>
-<p class="sub">Which run is attached to each period, and how long is left.</p>
+<p class="sub">Both producer returns fall on 30 June. The quarters are your own
+close, not a deadline.</p>
 
-<div class="notice bad">
-  <strong>These dates are not confirmed.</strong>
-  They are derived placeholders — a quarterly return assumed due 30 days after
-  the quarter ends, the annual return assumed 30 June — and we have
-  <em>not</em> checked them against the Battery Waste Management Rules or a
-  CPCB notice. Confirm them before relying on any of them. A compliance tool
-  showing a confident wrong date is worse than one showing none, because you
-  stop checking.
+<div class="notice good">
+  <span class="grow"><strong>Dates verified against the Rules.</strong>
+  Rule 4(7) and Form 3 of the Battery Waste Management Rules, 2022, as
+  substituted by S.O. 4669(E) of 25 October 2023. A producer files no
+  quarterly return — the Form 4 quarterly return binds recyclers and
+  refurbishers, not you.</span>
 </div>
 
+{% for fy, rows in grouped %}
+<h2>{{ fy }}</h2>
 <div class="panel tight">
 <table>
-  <thead><tr><th>Period</th><th>Return</th><th>Covers</th><th>Due</th>
+  <thead><tr><th>Period</th><th>What</th><th>Covers</th><th>Due</th>
   <th class="num">Days left</th><th>Status</th><th>Run</th></tr></thead>
   <tbody>
-  {% for d in deadlines %}
+  {% for d in rows %}
   <tr>
     <td><strong>{{ d.period }}</strong></td>
-    <td>{{ d.label }}</td>
+    <td>{{ d.label }}{% if not d.statutory %}
+      <br><span class="faint" style="font-size:11px">your close, no legal date</span>{% endif %}</td>
     <td class="faint">{{ d.period_start|date }} – {{ d.period_end|date }}</td>
-    <td>{{ d.due_on|date }}{% if not d.verified %}
-      <br><span class="faint" style="font-size:11px">unverified</span>{% endif %}</td>
-    <td class="num">{% if d.status == 'filed' %}—{% else %}{{ d.days_left }}{% endif %}</td>
-    <td><span class="tag {{ d.status }}">{{ d.status }}</span></td>
+    <td>{% if d.due_on %}{{ d.due_on|date }}{% else %}<span class="faint">—</span>{% endif %}</td>
+    <td class="num">{% if d.days_left is none %}—{% else %}{{ d.days_left }}{% endif %}</td>
+    <td><span class="tag {{ d.status }}">{{ d.status }}</span>
+      {%- if d.statutory %}<br><span class="faint" style="font-size:11px">{{ d.quarters_final }}/4 quarters final</span>{% endif %}</td>
     <td>{% if d.run_id %}<a href="/run/{{ d.run_id }}">run {{ d.run_id }}</a>
         {% if d.run_status %}<br><span class="tag {{ d.run_status.value }}">{{ d.run_status.value }}</span>{% endif %}
+        {% elif d.statutory %}<span class="faint">—</span>
         {% else %}<span class="faint">none</span>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+{% endfor %}
 
-<p class="sub">A period counts as filed once its run is marked final on the
-reconciliation screen, which is blocked while any blocker is still open.</p>
+<h2>Where these dates come from</h2>
+<div class="panel">
+  <dl class="basis">
+    {% for kind, label, basis in bases %}
+    <dt>{{ label }}</dt>
+    <dd>{{ basis }}</dd>
+    {% endfor %}
+  </dl>
+  <p class="muted" style="font-size:12.5px;margin:var(--s4) 0 0">
+    Read against the gazette text published by
+    <a href="https://cpcb.gov.in/uploads/hwmd/Battery-WasteManagementRules-2022.pdf">CPCB</a>
+    and the amendment published by
+    <a href="https://moef.gov.in/uploads/pdf-uploads/pdf_6765683bdda891.04112319.pdf">MoEFCC</a>.
+    Amendments through S.O. 958(E) of 24 February 2025 were checked and change
+    none of this. <strong>A statutory deadline shown as ready means every
+    quarter is reconciled and final here — not that anything has been filed
+    with CPCB.</strong> This tool cannot see the portal.
+  </p>
+</div>
 {% endblock %}

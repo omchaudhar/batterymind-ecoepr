@@ -89,7 +89,7 @@ fault enabled, including its `ground_truth.json`.
 | Reconciliation | `/` | The figure per category with its confidence. Every tile links to its working. |
 | Exceptions | `/run/{id}/exceptions` | Ranked by severity then mass at risk. Resolve or accept, with a note that survives a re-import. |
 | Audit pack | `/run/{id}/audit` | Self-contained HTML, plus a `.zip` of CSVs. |
-| Calendar | `/calendar` | Which run is attached to each period. **The dates are unverified placeholders.** |
+| Calendar | `/calendar` | Both producer returns (30 June) with their rule citations, and the four quarter closes, which carry no legal date. |
 | Health score | `/health` | SoH for a used pack from one discharge log, with its error band and the model's limits. |
 
 ## The health score
@@ -234,11 +234,14 @@ its rule code plus whatever identifies the thing it is about, so fixing one
 file and re-importing does not wipe the notes a user wrote. Nobody writes a
 second note after losing the first.
 
-**The calendar's dates are placeholders and say so.** A quarterly return is
-assumed due 30 days after the quarter ends and the annual return on 30 June;
-neither is confirmed against the Rules or a CPCB notice, and every row is
-marked unverified. A compliance tool showing a confident wrong date is worse
-than one showing none, because the user stops checking.
+**The calendar's dates are verified, and verifying them found a bug.** Until
+2026-12-06 the screen showed a producer four quarterly returns a year, each due
+thirty days after the quarter ended. No such obligation exists. A producer owes
+two returns, both annual, both on 30 June: Form 1(C) under rule 4(7) (as
+substituted by S.O. 4669(E) of 25 October 2023) and Form 3 under rule 4(11).
+The Form 4 quarterly return binds recyclers and refurbishers, not producers.
+Quarters remain on the screen as the producer's own close, with no due date and
+a line saying so. Every date now carries its rule where the user can read it.
 
 ## Layout
 
@@ -253,7 +256,7 @@ src/ecoepr/
   ingest/         all I/O: readers (with sha256), column mapping, loaders
   engine/         the rules, the registry, the orchestrator, persistence
   repo.py         battery master and alias maintenance
-  filing_calendar.py  deadlines (unverified) with a countdown
+  filing_calendar.py  statutory deadlines, cited, with a countdown
   auditpack.py    self-contained HTML + zip, no headless browser
   web/            FastAPI app, templates, one stylesheet
 tools/
@@ -275,9 +278,9 @@ URL in the PRD was fetched, and the package makes no network call.
 | SKUs, pack weights, capacities | Invented, chosen to be plausible | **No** |
 | Product mix / sales volumes | Invented. Shaped only by "e-2W and e-3W dominate"; Vahan and EVreporter were *not* fetched | **No** |
 | Customers, invoice numbers, states | Invented | **No** |
-| The 4 BWMR categories | Copied from the PRD text, not from CPCB | Not yet verified |
+| The 4 BWMR categories | Verified against rule 3(1)(b)(j)(r)(t) of the Rules | Yes, quoted in `enums.py` |
 | Chemistry list | Copied from the PRD text | Not yet verified |
-| Filing deadlines | Invented placeholders (quarter end + 30 days, 30 June) | **No — marked unverified in the UI** |
+| Filing deadlines | Verified: rule 4(7), rule 4(11), Form 3 heading | Yes, cited on the calendar screen |
 | The 2% R5 threshold | The PRD's own stated guess | No, it is config pending a pilot |
 | **Health-score training data** | **Real** — NASA PCoE, see above | Yes, with its limits stated |
 
@@ -322,10 +325,12 @@ Carried from PRD section 12, none of them blocking this phase:
   not validated: nobody named a figure across sixteen interviews. Biggest gap.
 - **Variance threshold.** The 2% default is a guess; set it with the first pilot.
 - **Tally export shape.** Needs one real export before the adapter is written.
-- **Portal field mapping.** Confirm the R4 categories against the CPCB Guidance
-  Manual for Producers before the audit pack ships. The four categories are
-  taken as given here.
-- **Filing deadlines.** Confirm the quarterly and annual due dates against the
-  Rules, then set `verified = True` in `filing_calendar.py`.
+- **The portable weight test.** Rule 3(1)(t) defines a portable battery as
+  sealed and *under five kilograms*. The battery master records pack weight, so
+  a SKU categorised PORTABLE at 5 kg or more is a category error the engine
+  could catch and does not. The only one of the four definitions that is
+  mechanically checkable, and it is unused.
+- **The rest of Form 1(C).** The form also wants brand name and dry weight of
+  battery materials. This tool produces the type, the number and the weight.
 - **A real producer.** Acceptance criterion 6 cannot be ticked from inside the
   repo.

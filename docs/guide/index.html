@@ -135,8 +135,9 @@ footer a{color:var(--ink-soft)}
     <li><a href="#walkthrough"><span class="n">03</span>Your first quarter</a></li>
     <li><a href="#reading"><span class="n">04</span>Reading the figure</a></li>
     <li><a href="#rules"><span class="n">05</span>Every rule, and what to do</a></li>
-    <li><a href="#health"><span class="n">06</span>The health score</a></li>
-    <li><a href="#trust"><span class="n">07</span>What not to trust yet</a></li>
+    <li><a href="#when"><span class="n">06</span>When you actually file</a></li>
+    <li><a href="#health"><span class="n">07</span>The health score</a></li>
+    <li><a href="#trust"><span class="n">08</span>What not to trust yet</a></li>
   </ol>
 </nav>
 
@@ -367,8 +368,52 @@ uv run python -m ecoepr.web.app</span>
   figure look cleaner and be wrong.</p>
 </section>
 
+<section id="when">
+  <h2><span class="n">06</span>When you actually file</h2>
+  <p><strong>Not quarterly. Once a year, on 30 June — and it is two separate
+  forms falling on that one day.</strong> If you have used a tool that
+  counts down to a quarterly battery return, it is counting down to nothing.
+  The Battery Waste Management Rules, 2022 put no quarterly return on a
+  producer at all.</p>
+
+  <dl class="terms">
+    <dt>Form 1(C), by 30 June</dt>
+    <dd>The return on what you placed on the market in the financial year that
+    just ended. Rule 4(7), as substituted by S.O. 4669(E) of 25 October 2023:
+    a return "regarding the Battery manufactured or assembled or imported in
+    the preceding financial year … on or before the 30th June of every year",
+    carrying the type of battery, the brand, and the total <em>number and
+    weight</em>. <strong>This is the filing EcoEPR computes.</strong> Your
+    four quarterly runs roll straight into it.</dd>
+
+    <dt>Form 3, by 30 June</dt>
+    <dd>The annual return on waste battery you collected and had recycled or
+    refurbished against your EPR targets, plus pre-consumer waste from your own
+    manufacturing. Rule 4(11), and the heading of Form 3 as substituted by the
+    same amendment. EcoEPR does not produce this one — it is about waste
+    coming back, not product going out.</dd>
+
+    <dt>Form 4, quarterly — not yours</dt>
+    <dd>This is the one people confuse. The quarterly return exists, but it
+    binds <em>recyclers</em> (rule 9(3)) and <em>refurbishers</em> (rule 8(3)),
+    and it is due "by the end of the month succeeding the end of the quarter".
+    If you are a producer, it is not your filing.</dd>
+  </dl>
+
+  <p>So why does EcoEPR reconcile quarterly? Because leaving twelve months of
+  sales data unreconciled until June is how producers end up with the scramble
+  this tool exists to remove — and because the CPCB portal itself takes sales
+  data per quarter, in kilograms. The calendar screen shows your four quarter
+  closes with no due date and a line saying they carry none. A year is ready
+  when all four are reconciled and marked final.</p>
+
+  <p class="small muted">"Ready" on that screen means the working is done
+  here. It does not mean anything has been filed with CPCB — EcoEPR cannot see
+  the portal, and never submits on your behalf.</p>
+</section>
+
 <section id="health">
-  <h2><span class="n">06</span>The health score</h2>
+  <h2><span class="n">07</span>The health score</h2>
   <p>Separate from compliance, and a different buyer: grading a used pack for
   second life. Upload one discharge log — time, voltage, current, and
   temperature if you have it — and you get a state-of-health estimate.</p>
@@ -392,17 +437,18 @@ uv run python -m ecoepr.web.app</span>
 </section>
 
 <section id="trust">
-  <h2><span class="n">07</span>What not to trust yet</h2>
+  <h2><span class="n">08</span>What not to trust yet</h2>
   <dl class="terms">
-    <dt>The filing calendar</dt>
-    <dd>Every date is a derived placeholder. A quarterly return is assumed due
-    30 days after the quarter ends and the annual return on 30 June. Neither
-    has been confirmed against the Battery Waste Management Rules or a CPCB
-    notice. Confirm them before relying on any of them.</dd>
-    <dt>The four BWMR categories</dt>
-    <dd>Taken from our own requirements document, not checked against the CPCB
-    Guidance Manual for Producers. If the submission form splits them
-    differently, every return line is mis-bucketed.</dd>
+    <dt>The portable weight test</dt>
+    <dd>Rule 3(1)(t) defines a portable battery as sealed and under five
+    kilograms. The battery master already records pack weight, so a SKU
+    categorised PORTABLE at 5&nbsp;kg or more is a category error — and the
+    engine does not check it. The one definition of the four that is
+    mechanically checkable, and it is unused.</dd>
+    <dt>The rest of Form 1(C)</dt>
+    <dd>The form also wants brand name and the dry weight of battery
+    materials. EcoEPR gives you the type, the number and the weight. You
+    supply the rest.</dd>
     <dt>Anything about the portal</dt>
     <dd>EcoEPR does not submit. There is no public API and the credentials are
     yours. It prepares the figure; you file it.</dd>
