@@ -6,6 +6,7 @@ schema change, not a refactor.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from enum import Enum
 
 
@@ -61,6 +62,14 @@ class BwmrCategory(StrEnum):
     AUTOMOTIVE = "AUTOMOTIVE"
     EV = "EV"
     INDUSTRIAL = "INDUSTRIAL"
+
+
+#: Rule 3(1)(t): a portable battery is "less than five kilograms", so five
+#: kilograms exactly is already not portable. It lives here rather than in the
+#: rule that enforces it because the battery master screen tests the same
+#: thing, and two copies of a number from the Rules is one copy too many.
+#: Deliberately not configurable: this is the definition, not our policy.
+PORTABLE_MAX_KG = Decimal("5")
 
 
 class WeightSource(StrEnum):

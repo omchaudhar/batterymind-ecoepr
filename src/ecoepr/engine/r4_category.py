@@ -7,19 +7,49 @@ sheet disagree about the same SKU, one of the two figures being filed is wrong.
 That is `R4_CATEGORY_CONFLICT`, and it is a BLOCKER even though the master
 gives us a usable answer - because the master might be the one that is wrong,
 and nothing here can tell which.
+
+`R4_PORTABLE_OVER_5KG` is the one category check that needs no second opinion.
+Rule 3(1)(t) of the Battery Waste Management Rules, 2022 defines a portable
+battery as one "that is sealed, less than five kilograms, not made for
+industrial purposes, electric vehicle or to be used as an Automotive Battery".
+The weight is part of the definition, not a guideline, so a SKU filed as
+PORTABLE carrying five kilograms or more contradicts the Rules on its face.
+It is the only one of the four definitions with a test a machine can apply,
+and the battery master already records pack weight.
 """
 
 from __future__ import annotations
 
 import pandas as pd
 
-from ..enums import BwmrCategory, Severity, SourceSystem
+from ..enums import (
+    PORTABLE_MAX_KG,
+    BwmrCategory,
+    Severity,
+    SourceSystem,
+    WeightSource,
+)
 from ..models import ExceptionRecord
+from ..quantities import kg
 from ._support import distinct, estimated_mass, join_human, ref_block, sku_label
 from .context import RuleContext
 from .frames import require_columns
 from .registry import spec
 from .result import RuleOutput
+
+#: How each weight source reads at the end of the R4_PORTABLE_OVER_5KG
+#: message. The point is to tell the user how much the accusation is worth
+#: before they go looking for the error.
+_WEIGHT_EVIDENCE: dict[str, str] = {
+    WeightSource.WEIGHED.value: "and that weight was put on a scale",
+    WeightSource.DATASHEET.value: (
+        "and that weight is the manufacturer's own datasheet figure"
+    ),
+    WeightSource.ESTIMATED.value: (
+        "though that weight is only an estimate, which is why this is a "
+        "warning and not a blocker"
+    ),
+}
 
 #: Spellings seen in real exports, mapped to the four filing categories.
 _CATEGORY_ALIASES: dict[str, BwmrCategory] = {
@@ -71,7 +101,11 @@ def r4_assign_categories(frame: pd.DataFrame, ctx: RuleContext) -> RuleOutput:
         dtype=object,
     )
 
-    exceptions = _missing(frame, ctx) + _conflicts(frame, ctx)
+    exceptions = (
+        _missing(frame, ctx)
+        + _conflicts(frame, ctx)
+        + _portable_too_heavy(frame, ctx)
+    )
     frame = frame.drop(columns=["_declared_category"])
     return RuleOutput(frame=frame, exceptions=exceptions)
 
@@ -165,6 +199,83 @@ def _conflicts(frame: pd.DataFrame, ctx: RuleContext) -> list[ExceptionRecord]:
                 rule_code=rule.code,
                 severity=Severity.BLOCKER,
                 message=f"{label} is categorised inconsistently: " + "; ".join(parts) + ".",
+                mass_at_risk_kg=mass,
+                affected_refs=refs,
+                suggested_fix=rule.suggested_fix,
+            )
+        )
+    return exceptions
+
+
+def _portable_too_heavy(
+    frame: pd.DataFrame, ctx: RuleContext
+) -> list[ExceptionRecord]:
+    """A SKU filed as PORTABLE whose pack weighs five kilograms or more.
+
+    The severity depends on how good the weight is, because the exception is
+    an accusation and the evidence has to carry it. A weight that was actually
+    put on a scale, or taken from the manufacturer's datasheet, is evidence
+    enough to say the filing is wrong: BLOCKER. A weight this tool *estimated*
+    is not - blocking a return on our own guess would be the tool asserting
+    something it does not know, so that is a WARNING.
+    """
+    require_columns(frame, "pack_weight_kg", "weight_source")
+    scope = _scope(frame, ctx)
+    scope = scope[
+        (scope["bwmr_category"] == BwmrCategory.PORTABLE)
+        & scope["pack_weight_kg"].notna()
+    ]
+    if scope.empty:
+        return []
+
+    rule = spec("R4_PORTABLE_OVER_5KG")
+    exceptions: list[ExceptionRecord] = []
+
+    for sku_id, rows in scope.groupby("sku_id", sort=True):
+        weights = distinct(sorted(kg(w) for w in rows["pack_weight_kg"]))
+        # R3 resolves one weight per SKU, so this is normally a single value.
+        # Test the lightest anyway: if a later change ever lets two weights
+        # reach one SKU, the safe reading is that only a weight clearing five
+        # kilograms on every line proves the SKU cannot be portable.
+        if weights[0] < PORTABLE_MAX_KG:
+            continue
+
+        sources = distinct(
+            s.value if isinstance(s, WeightSource) else str(s)
+            for s in rows["weight_source"]
+            if s is not None
+        )
+        estimated_only = sources == [WeightSource.ESTIMATED.value]
+        severity = Severity.WARNING if estimated_only else Severity.BLOCKER
+
+        label = sku_label(ctx, sku_id, rows.iloc[0]["sku_text"])
+        mass, estimated = estimated_mass(ctx, rows)
+        refs = ref_block(rows)
+        refs["sku_id"] = int(sku_id)
+        refs["sku_code"] = label
+        refs["pack_weight_kg"] = [str(w) for w in weights]
+        refs["weight_sources"] = sources
+        refs["portable_max_kg"] = str(PORTABLE_MAX_KG)
+        if estimated:
+            refs["mass_at_risk_estimated"] = True
+
+        shown = join_human([f"{w} kg" for w in weights])
+        if len(sources) == 1:
+            basis = _WEIGHT_EVIDENCE[sources[0]]
+        elif sources:
+            basis = f"and that weight is recorded as {join_human(sources)}"
+        else:
+            basis = "and the master does not say where that weight came from"
+        exceptions.append(
+            ExceptionRecord(
+                rule_code=rule.code,
+                severity=severity,
+                message=(
+                    f"{label} is filed as PORTABLE but its pack weighs "
+                    f"{shown}. Rule 3(1)(t) defines a portable battery as "
+                    f"under {PORTABLE_MAX_KG} kg, so either the category or "
+                    f"the weight is wrong — {basis}."
+                ),
                 mass_at_risk_kg=mass,
                 affected_refs=refs,
                 suggested_fix=rule.suggested_fix,

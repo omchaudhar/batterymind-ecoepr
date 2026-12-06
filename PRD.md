@@ -313,9 +313,14 @@ Listed so they are not re-researched later.
   of the following financial year (rule 4(11)). Form 4 quarterly returns bind
   recyclers (rule 9(3)) and refurbishers (rule 8(3)), not producers.
   Quarterly reconciliation stays as the working rhythm; it is not a deadline.
-- **The portable weight test.** Rule 3(1)(t) makes "less than five kilograms"
-  part of the definition of a portable battery. The battery master records
-  pack weight, so this is checkable and the engine does not check it. Open.
+- **The portable weight test.** ~~Rule 3(1)(t) makes "less than five
+  kilograms" part of the definition of a portable battery.~~ **Closed
+  2026-12-06:** implemented as `R4_PORTABLE_OVER_5KG`, with severity decided
+  at runtime by the quality of the weight evidence. The fixture grew a
+  seventeenth fault to exercise it — a 540 g handheld pack recorded as
+  5.400 kg, which inflates the portable return line by 96 tonnes and is
+  invisible to every other rule, because nothing about the weight itself
+  looks wrong.
 
 ## 13. Interview evidence behind each major decision
 

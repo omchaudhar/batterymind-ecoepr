@@ -18,12 +18,12 @@ The seven faults named in the PRD, each independently toggleable:
     alias, stale_weight, no_weight, category_conflict, qty_variance,
     duplicate_lines, sets_units
 
-Eight more are included so that every rule code in the registry can be
+Ten more are included so that every rule code in the registry can be
 exercised - they are not from the PRD and are listed separately:
 
-    datasheet_weight, estimated_weight, no_category, unknown_unit,
-    unreadable_qty, unreadable_date, out_of_period, nonpositive_qty,
-    orphan_production
+    datasheet_weight, estimated_weight, no_category, portable_overweight,
+    unknown_unit, unreadable_qty, unreadable_date, out_of_period,
+    nonpositive_qty, orphan_production
 
 Each fault records any `collateral` codes it legitimately also triggers. A
 duplicated line, for instance, is duplicated in the sales export, the invoice
@@ -145,6 +145,7 @@ FAULTS_EXTRA = (
     "datasheet_weight",
     "estimated_weight",
     "no_category",
+    "portable_overweight",
     "unknown_unit",
     "unreadable_qty",
     "unreadable_date",
@@ -169,6 +170,8 @@ FAULT_EXPECTATIONS: dict[str, dict] = {
     "datasheet_weight": {"codes": {}, "collateral": []},
     "estimated_weight": {"codes": {"R3_ESTIMATED_WEIGHT": "WARNING"}, "collateral": []},
     "no_category": {"codes": {"R4_NO_CATEGORY": "BLOCKER"}, "collateral": []},
+    "portable_overweight": {"codes": {"R4_PORTABLE_OVER_5KG": "BLOCKER"},
+                            "collateral": []},
     "unknown_unit": {"codes": {"R2_UNKNOWN_UNIT": "BLOCKER"},
                      "collateral": ["R5_QTY_VARIANCE"]},
     "unreadable_qty": {"codes": {"R2_UNREADABLE_QTY": "BLOCKER"},
@@ -305,6 +308,17 @@ def generate(
     no_category_sku = "SE-IN-LFP-48V200"
     if "no_category" in enabled:
         master[no_category_sku].category = None
+
+    # A decimal slip in the master: someone recording a 540 g handheld pack
+    # types 5.400. The weight is still marked WEIGHED and verified, so nothing
+    # about the weight itself looks wrong - the only thing that catches it is
+    # that 5.4 kg contradicts the SKU's own PORTABLE category under rule
+    # 3(1)(t). The mass it produces is wrong by an order of magnitude and
+    # lands in the portable bucket, which carries its own Schedule II target.
+    portable_overweight_sku = "SE-PT-LCO-7V4"
+    if "portable_overweight" in enabled:
+        master[portable_overweight_sku].weight_kg = Decimal("5.400")
+        weight_faulted.add(portable_overweight_sku)
 
     sets_ok_sku = "SE-PT-LCO-7V4"
     sets_bad_sku = "SE-IN-LFP-96V400"

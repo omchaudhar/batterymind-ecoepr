@@ -325,11 +325,13 @@ Carried from PRD section 12, none of them blocking this phase:
   not validated: nobody named a figure across sixteen interviews. Biggest gap.
 - **Variance threshold.** The 2% default is a guess; set it with the first pilot.
 - **Tally export shape.** Needs one real export before the adapter is written.
-- **The portable weight test.** Rule 3(1)(t) defines a portable battery as
-  sealed and *under five kilograms*. The battery master records pack weight, so
-  a SKU categorised PORTABLE at 5 kg or more is a category error the engine
-  could catch and does not. The only one of the four definitions that is
-  mechanically checkable, and it is unused.
+- ~~**The portable weight test.**~~ **Done 2026-12-06**, as
+  `R4_PORTABLE_OVER_5KG`. Rule 3(1)(t) defines a portable battery as sealed
+  and under five kilograms, so a SKU filed as PORTABLE whose pack weighs five
+  kilograms or more contradicts the Rules outright. BLOCKER on a weighed or
+  datasheet weight, WARNING on one this tool estimated — blocking a return on
+  our own guess would be the tool asserting what it does not know. The battery
+  master screen flags the same SKUs before a quarter is even reconciled.
 - **The rest of Form 1(C).** The form also wants brand name and dry weight of
   battery materials. This tool produces the type, the number and the weight.
 - **A real producer.** Acceptance criterion 6 cannot be ticked from inside the

@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from ecoepr import repo
 from ecoepr.db import connect
-from ecoepr.enums import WeightSource
+from ecoepr.enums import Chemistry, WeightSource
 
 TODAY = _dt.date(2026, 9, 30)
 
@@ -153,3 +153,57 @@ def test_deleting_a_sku_removes_its_aliases_too():
 
     repo.delete_master(conn, sku_id)
     assert repo.list_aliases(conn) == []
+
+
+# --- The portable weight test on the master -------------------------------
+
+
+def _portable_row(weight):
+    from decimal import Decimal
+
+    from ecoepr.enums import BwmrCategory
+    from ecoepr.models import BatteryMaster
+    from ecoepr.repo import MasterRow
+
+    return MasterRow(
+        master=BatteryMaster(
+            sku_id=1,
+            sku_code="SKU-A",
+            chemistry=Chemistry.LCO,
+            bwmr_category=BwmrCategory.PORTABLE,
+            pack_weight_kg=Decimal(weight),
+            weight_source=WeightSource.WEIGHED,
+        ),
+        is_stale=False,
+        alias_count=0,
+        line_count=3,
+    )
+
+
+def test_a_portable_sku_over_five_kilograms_needs_attention():
+    """Rule 3(1)(t) again, on the screen where a user would fix it rather
+    than only in the engine, which never sees a SKU that did not sell."""
+    row = _portable_row("5.400")
+    assert row.portable_overweight is True
+    assert row.needs_attention is True
+    assert row.problem == "too heavy to be portable"
+
+
+def test_a_portable_sku_under_five_kilograms_is_clean():
+    row = _portable_row("0.420")
+    assert row.portable_overweight is False
+    assert row.needs_attention is False
+    assert row.problem is None
+
+
+def test_a_contradiction_with_the_rules_outranks_a_soft_weight_problem():
+    """`problem` shows one label. A weight that is merely estimated is a
+    reason to go and check; a weight that contradicts the category is a
+    return line that is already wrong."""
+    from dataclasses import replace
+
+    row = _portable_row("5.400")
+    row = replace(
+        row, master=replace(row.master, weight_source=WeightSource.ESTIMATED)
+    )
+    assert row.problem == "too heavy to be portable"

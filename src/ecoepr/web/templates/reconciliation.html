@@ -114,6 +114,7 @@
   <div class="stats">
     {% if health.no_weight %}<div class="stat bad"><div class="v">{{ health.no_weight }}</div><div class="k">no weight</div></div>{% endif %}
     {% if health.no_category %}<div class="stat bad"><div class="v">{{ health.no_category }}</div><div class="k">no category</div></div>{% endif %}
+    {% if health.portable_overweight %}<div class="stat bad"><div class="v">{{ health.portable_overweight }}</div><div class="k">too heavy to be portable</div></div>{% endif %}
     {% if health.estimated %}<div class="stat warn"><div class="v">{{ health.estimated }}</div><div class="k">estimated</div></div>{% endif %}
     {% if health.stale %}<div class="stat warn"><div class="v">{{ health.stale }}</div><div class="k">stale weight</div></div>{% endif %}
   </div>

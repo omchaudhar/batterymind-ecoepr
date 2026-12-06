@@ -188,7 +188,7 @@ uv run python -m ecoepr.web.app</span>
 
   <h3>Check it works before trusting it</h3>
   <span class="cmd">uv run pytest</span>
-  <p class="small muted">400 tests, about fifteen seconds. Among them: a clean
+  <p class="small muted">453 tests, about fifteen seconds. Among them: a clean
   quarter must produce zero blocking exceptions, every injected fault must be
   caught, and a whole quarter must reconcile with the network stack blocked.</p>
 </section>
@@ -337,6 +337,7 @@ uv run python -m ecoepr.web.app</span>
 <tr><td class="mono">R3_STALE_WEIGHT</td><td><span class="sev WARNING">WARNING</span></td><td>The pack weight was last verified more than the configured window before the period end, or was never verified. A weight carried from a superseded cell-supplier datasheet is the most common cause of a wrong filing.</td><td>Re-weigh a current production pack and update the verification date.</td></tr>
 <tr class="grp"><td colspan="4">R4</td></tr>
 <tr><td class="mono">R4_NO_CATEGORY</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The battery master does not say which Battery Waste Management Rules category this SKU falls in, so its mass cannot be placed in a return line.</td><td>Set the BWMR category to PORTABLE, AUTOMOTIVE, EV or INDUSTRIAL on the battery master row.</td></tr>
+<tr><td class="mono">R4_PORTABLE_OVER_5KG <span class="added">added</span></td><td><span class="sev runtime">depends</span></td><td>Rule 3(1)(t) of the Battery Waste Management Rules, 2022 defines a portable battery as sealed and less than five kilograms. This SKU is filed as PORTABLE and its pack weighs five kilograms or more, so either the category or the weight is wrong. The only one of the four category definitions this tool can check against the Rules rather than against another source system.</td><td>Check the pack weight on the battery master against a real pack. If the weight is right, the SKU is not a portable battery - recategorise it, most often to INDUSTRIAL.</td></tr>
 <tr><td class="mono">R4_CATEGORY_CONFLICT</td><td><span class="sev BLOCKER">BLOCKER</span></td><td>The same SKU is categorised differently in different source systems or periods. One of the two figures being filed is wrong.</td><td>Decide the correct category, correct the disagreeing source system, and re-import.</td></tr>
 <tr class="grp"><td colspan="4">R5</td></tr>
 <tr><td class="mono">R5_QTY_VARIANCE</td><td><span class="sev runtime">depends</span></td><td>Sales, production and invoice quantities for this SKU do not agree for the period. Severity depends on the configured variance threshold.</td><td>Reconcile the disagreeing source systems for this SKU before filing, or record why the difference is expected.</td></tr>
@@ -439,12 +440,12 @@ uv run python -m ecoepr.web.app</span>
 <section id="trust">
   <h2><span class="n">08</span>What not to trust yet</h2>
   <dl class="terms">
-    <dt>The portable weight test</dt>
-    <dd>Rule 3(1)(t) defines a portable battery as sealed and under five
-    kilograms. The battery master already records pack weight, so a SKU
-    categorised PORTABLE at 5&nbsp;kg or more is a category error — and the
-    engine does not check it. The one definition of the four that is
-    mechanically checkable, and it is unused.</dd>
+    <dt>The sealed half of rule 3(1)(t)</dt>
+    <dd>A portable battery is sealed <em>and</em> under five kilograms.
+    EcoEPR checks the weight — that is
+    <span class="mono">R4_PORTABLE_OVER_5KG</span> — because the battery
+    master records it. Nothing records whether a pack is sealed, so a SKU can
+    still be miscategorised as portable in a way the tool cannot see.</dd>
     <dt>The rest of Form 1(C)</dt>
     <dd>The form also wants brand name and the dry weight of battery
     materials. EcoEPR gives you the type, the number and the weight. You

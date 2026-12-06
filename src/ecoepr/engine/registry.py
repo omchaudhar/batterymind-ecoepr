@@ -6,12 +6,17 @@ code means. This is that place: the exceptions list, the resolve queue and the
 audit pack all read from here rather than carrying their own copies of the
 wording.
 
-Thirteen of the codes below come straight from PRD section 6. Three are
-additions, marked `added=True`, for failure modes the PRD's rule text implies
-but does not name - a quantity that is not a number, a date that cannot be
-read, and a line whose source document was never registered. Each would
-otherwise have to be swallowed silently or crash the run, and both of those are
-worse than an exception a user can see.
+Thirteen of the codes below come straight from PRD section 6. The rest are
+additions, marked `added=True`. Three are failure modes the PRD's rule text
+implies but does not name - a quantity that is not a number, a date that
+cannot be read, and a line whose source document was never registered. Each
+would otherwise have to be swallowed silently or crash the run, and both of
+those are worse than an exception a user can see.
+
+`R4_PORTABLE_OVER_5KG` came from somewhere else: reading the Rules. Rule
+3(1)(t) puts a weight in the definition of a portable battery, which makes it
+the one category claim checkable against the law itself rather than against a
+second source system.
 """
 
 from __future__ import annotations
@@ -149,6 +154,27 @@ RULES: dict[str, RuleSpec] = {
             suggested_fix=(
                 "Set the BWMR category to PORTABLE, AUTOMOTIVE, EV or INDUSTRIAL "
                 "on the battery master row."
+            ),
+        ),
+        _spec(
+            code="R4_PORTABLE_OVER_5KG",
+            rule="R4",
+            severity=None,  # BLOCKER on a real weight, WARNING on an estimate
+            added=True,
+            title="Filed as portable, but too heavy to be",
+            description=(
+                "Rule 3(1)(t) of the Battery Waste Management Rules, 2022 "
+                "defines a portable battery as sealed and less than five "
+                "kilograms. This SKU is filed as PORTABLE and its pack weighs "
+                "five kilograms or more, so either the category or the weight "
+                "is wrong. The only one of the four category definitions this "
+                "tool can check against the Rules rather than against another "
+                "source system."
+            ),
+            suggested_fix=(
+                "Check the pack weight on the battery master against a real "
+                "pack. If the weight is right, the SKU is not a portable "
+                "battery - recategorise it, most often to INDUSTRIAL."
             ),
         ),
         _spec(

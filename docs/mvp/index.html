@@ -240,10 +240,14 @@ footer { padding: 36px 0 60px; color: var(--ink-faint); font-size: 13px; }
     looked.
   </div>
   <figure>
-    <img src="shot-quarter.jpg" alt="The EcoEPR quarter screen: a 250,504.910 kg total above one horizontal bar per category, each with its unit count and confidence label, a red banner saying the filing is not ready because thirteen blocking exceptions are open, and the ranked list of those exceptions.">
+    <img src="shot-quarter.jpg" alt="The EcoEPR quarter screen: a 346,345.010 kg total above one horizontal bar per category, each with its unit count and confidence label, a red banner saying the filing is not ready because fourteen blocking exceptions are open, and a ranked list of those exceptions headed by a SKU filed as portable whose pack weighs 5.4 kg.">
     <figcaption>A reconciled quarter. The figure per category, its confidence,
     and what is stopping it being filed — biggest problem first, ranked by the
-    mass each one puts at risk.</figcaption>
+    mass each one puts at risk. Here that is a single decimal slip in the
+    battery master: a 540&nbsp;g handheld pack recorded as 5.400&nbsp;kg,
+    inflating the portable line by 96 tonnes. Nothing about the weight itself
+    looks wrong; what catches it is that 5.4&nbsp;kg contradicts the SKU's own
+    portable category under rule 3(1)(t).</figcaption>
   </figure>
 </section>
 
@@ -271,18 +275,20 @@ footer { padding: 36px 0 60px; color: var(--ink-faint); font-size: 13px; }
   expected answer as it writes each line, rather than by running the engine —
   otherwise a wrong rule and a wrong expectation would agree with each other.</p>
   <div class="readings">
-    <div class="reading"><div class="k">Tests</div><div class="v">400</div>
+    <div class="reading"><div class="k">Tests</div><div class="v">453</div>
       <div class="n">Full suite, ~15 s</div></div>
-    <div class="reading"><div class="k">Faults injected</div><div class="v">16</div>
+    <div class="reading"><div class="k">Faults injected</div><div class="v">17</div>
       <div class="n">Each independently togglable</div></div>
-    <div class="reading"><div class="k">Rule codes fired</div><div class="v">14</div>
+    <div class="reading"><div class="k">Rule codes fired</div><div class="v">16</div>
       <div class="n">Every code the registry defines</div></div>
     <div class="reading"><div class="k">Clean quarter</div><div class="v">0</div>
       <div class="n">False blockers, asserted</div></div>
   </div>
   <p class="note">On a fault-free quarter the engine reproduces the expected
   mass per category to the gram, at HIGH confidence, raising nothing. With all
-  sixteen faults on, the masses still match and every rule fires.</p>
+  seventeen faults on, the masses still match and every rule fires. A test
+  fails if the registry gains a rule the fixture cannot trigger, which is what
+  forced the seventeenth fault when the portable weight rule was added.</p>
 </section>
 
 <section>
@@ -954,9 +960,10 @@ SE/26-27/4103,25-08-2026,Yantra EV Retail,se 2w/lfp/48v30,73,PCS,348429
   </div>
   <p class="note">Still unchecked: the chemistry list comes from our own
   requirements document. The grade bands A to D on the health score are a
-  product decision, not a standard. And rule 3(1)(t) defines a portable
-  battery as sealed and under five kilograms — a weight test the engine could
-  enforce against the battery master and does not.</p>
+  product decision, not a standard. And rule 3(1)(t) makes a portable battery
+  sealed <em>and</em> under five kilograms — the weight half is now enforced
+  as <code>R4_PORTABLE_OVER_5KG</code>, but nothing in the master records
+  whether a pack is sealed, so that half stays unchecked.</p>
 </section>
 </div>
 

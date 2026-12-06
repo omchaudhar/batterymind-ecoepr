@@ -17,7 +17,7 @@
     },
     "PORTABLE": {
       "confidence": "LOW",
-      "total_mass_kg": "12257.910",
+      "total_mass_kg": "108098.010",
       "unit_count": "25872"
     }
   },
@@ -81,6 +81,12 @@
         "R5_QTY_VARIANCE"
       ]
     },
+    "portable_overweight": {
+      "codes": {
+        "R4_PORTABLE_OVER_5KG": "BLOCKER"
+      },
+      "collateral": []
+    },
     "qty_variance": {
       "codes": {
         "R5_QTY_VARIANCE": "BLOCKER"
@@ -138,6 +144,7 @@
     "nonpositive_qty",
     "orphan_production",
     "out_of_period",
+    "portable_overweight",
     "qty_variance",
     "sets_units",
     "stale_weight",

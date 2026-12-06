@@ -14,7 +14,13 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from .dates import months_between
-from .enums import BwmrCategory, Chemistry, SourceSystem, WeightSource
+from .enums import (
+    PORTABLE_MAX_KG,
+    BwmrCategory,
+    Chemistry,
+    SourceSystem,
+    WeightSource,
+)
 from .models import BatteryMaster, SkuAlias
 from .quantities import try_D
 
@@ -31,12 +37,28 @@ class MasterRow:
     line_count: int
 
     @property
+    def portable_overweight(self) -> bool:
+        """Filed as PORTABLE but too heavy for rule 3(1)(t) to allow it.
+
+        The engine raises R4_PORTABLE_OVER_5KG for the same thing, but only
+        for SKUs that sold in the period. This flag is on the master screen so
+        the error is visible, and fixable, before the quarter is reconciled.
+        """
+        weight = self.master.pack_weight_kg
+        return (
+            self.master.bwmr_category is BwmrCategory.PORTABLE
+            and weight is not None
+            and weight >= PORTABLE_MAX_KG
+        )
+
+    @property
     def needs_attention(self) -> bool:
         return (
             self.master.pack_weight_kg is None
             or self.master.bwmr_category is None
             or self.master.weight_source is WeightSource.ESTIMATED
             or self.is_stale
+            or self.portable_overweight
         )
 
     @property
@@ -45,6 +67,10 @@ class MasterRow:
             return "no weight"
         if self.master.bwmr_category is None:
             return "no category"
+        # Before the softer weight problems: a contradiction with the Rules
+        # outranks a weight that is merely old or estimated.
+        if self.portable_overweight:
+            return "too heavy to be portable"
         if self.master.weight_source is WeightSource.ESTIMATED:
             return "estimated weight"
         if self.is_stale:
@@ -267,6 +293,7 @@ class MasterHealth:
     no_category: int
     estimated: int
     stale: int
+    portable_overweight: int = 0
 
     @property
     def clean(self) -> int:
@@ -274,7 +301,13 @@ class MasterHealth:
 
     @property
     def problem_count(self) -> int:
-        return self.no_weight + self.no_category + self.estimated + self.stale
+        return (
+            self.no_weight
+            + self.no_category
+            + self.estimated
+            + self.stale
+            + self.portable_overweight
+        )
 
 
 def master_health(
@@ -289,4 +322,5 @@ def master_health(
             1 for r in rows if r.master.weight_source is WeightSource.ESTIMATED
         ),
         stale=sum(1 for r in rows if r.is_stale),
+        portable_overweight=sum(1 for r in rows if r.portable_overweight),
     )
