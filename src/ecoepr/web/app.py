@@ -167,6 +167,22 @@ templates.env.filters["kg"] = _fmt_kg
 templates.env.filters["qty"] = _fmt_qty
 templates.env.filters["date"] = _fmt_date
 templates.env.globals["METHOD_VERSION"] = METHOD_VERSION
+
+
+def static_stamp() -> str:
+    """Cache-busting token for the stylesheet.
+
+    Without it a browser keeps the previous app.css after an update and the
+    user sees a half-styled page with no clue why. Derived from the file's
+    modification time, so it changes exactly when the file does.
+    """
+    try:
+        return str(int((HERE / "static" / "app.css").stat().st_mtime))
+    except OSError:
+        return METHOD_VERSION
+
+
+templates.env.globals["static_stamp"] = static_stamp
 templates.env.globals["RULES"] = RULES
 
 

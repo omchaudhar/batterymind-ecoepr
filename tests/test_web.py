@@ -318,9 +318,13 @@ def test_exceptions_are_listed_biggest_first(reconciled):
 
 
 def test_an_exception_shows_its_rule_description_and_next_step(reconciled):
+    """Asserts the substance, not the labels around it, so a layout change
+    does not fail a test about behaviour."""
     page = reconciled.get("/exceptions", follow_redirects=True)
-    assert "What to do:" in page.text
+    # The registry's description, shown under Detail.
     assert "superseded cell-supplier datasheet" in page.text  # R3_STALE_WEIGHT
+    # And the suggested fix for it.
+    assert "Re-weigh a current production pack" in page.text
 
 
 def test_resolving_an_exception_keeps_the_note(reconciled):
