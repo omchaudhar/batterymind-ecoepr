@@ -318,7 +318,8 @@ collector to take an action.
 
 Carried from PRD section 12, none of them blocking this phase:
 
-- **Price.** Nobody named a figure across sixteen interviews. Biggest gap.
+- **Price.** ₹20,000/producer/year, break-even near 7 producers. A proposal,
+  not validated: nobody named a figure across sixteen interviews. Biggest gap.
 - **Variance threshold.** The 2% default is a guess; set it with the first pilot.
 - **Tally export shape.** Needs one real export before the adapter is written.
 - **Portal field mapping.** Confirm the R4 categories against the CPCB Guidance

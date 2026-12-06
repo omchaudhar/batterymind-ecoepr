@@ -282,7 +282,19 @@ Listed so they are not re-researched later.
 
 ## 12. Open questions
 
-- **Price.** Across sixteen interviews nobody named a figure, and two declined. The working assumption is ₹1.2 lakh per producer per year plus ₹3 per kg on custody, derived from our own Year-1 plan rather than from a customer. This remains the biggest gap and does not block the build.
+- **Price.** The working figure is **₹20,000 per producer per year** for the
+  platform subscription, with a transaction-based fee on custody proposed for
+  phase two. Break-even on that number is about 7 paying producers. This
+  supersedes an earlier ₹1.2 lakh per year plus ₹3 per kg assumption, which
+  came from our own Year-1 cost plan rather than from the market; the two
+  figures were in circulation at once and disagreed by roughly six times, so
+  the Wege Prize Phase 02 figure is now the single source.
+  **Still the biggest gap.** Across sixteen interviews nobody named a price
+  and two declined to discuss it, so ₹20,000 is a proposal, not a validated
+  willingness to pay. Set against the ₹50K–2L producers are estimated to
+  spend on EPR consultancy each year, it is deliberately well under what the
+  work currently costs them. Test it with the first pilot. It does not block
+  the build.
 - **Variance threshold.** The 2% default in R5 is a guess. Set it with the first pilot producer.
 - **Tally export shape.** Needs one real export before the adapter can be written properly.
 - **Portal field mapping.** Confirm against the Producers guidance manual that the categories in R4 match the submission form exactly.
