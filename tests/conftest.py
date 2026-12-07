@@ -123,3 +123,27 @@ def all_faults(tmp_path_factory):
     return build_scenario(
         tmp_path_factory.mktemp("all"), list(make_fixture.ALL_FAULTS)
     )
+
+
+#: How many tests this run collected, and whether the run was the whole suite.
+#: `tests/test_docs.py` uses these to hold the test count printed on the
+#: published pages to reality. A number on a page arguing for rigour is worth
+#: exactly as much as the thing that checks it, which until now was nothing.
+COLLECTED = pytest.StashKey[int]()
+WHOLE_SUITE = pytest.StashKey[bool]()
+
+
+def pytest_collection_modifyitems(session, config, items) -> None:
+    config.stash[COLLECTED] = len(items)
+    # A partial run (one file, -k, -m) collects fewer, and must not be read as
+    # the suite shrinking.
+    selected_whole_dir = [Path(arg).resolve() for arg in config.args] == [
+        (ROOT / "tests").resolve()
+    ]
+    config.stash[WHOLE_SUITE] = bool(
+        selected_whole_dir
+        and not config.option.keyword
+        and not config.option.markexpr
+        and not getattr(config.option, "lf", False)
+        and not getattr(config.option, "failedfirst", False)
+    )

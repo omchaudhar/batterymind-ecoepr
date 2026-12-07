@@ -50,3 +50,40 @@ def test_the_guide_lists_no_rule_the_registry_has_dropped():
 
     listed = set(re.findall(r'<td class="mono">(R\d+_[A-Z0-9_]+)', text))
     assert listed <= set(RULES), f"guide lists retired codes: {listed - set(RULES)}"
+
+
+# --- The numbers printed on the pages ------------------------------------
+
+DOCS = Path(__file__).resolve().parents[1] / "docs"
+
+#: Where each published page states the test count, and how it is written
+#: there. One pattern per page, so a stray number elsewhere on the page - the
+#: MVP page ships raw discharge CSV - cannot satisfy the check.
+COUNT_ON_PAGE = {
+    "index.html": r"(\d+) tests",
+    "guide/index.html": r"(\d+) tests",
+    "mvp/index.html": r'class="k">Tests</div><div class="v">(\d+)<',
+}
+
+
+@pytest.mark.parametrize("page,pattern", sorted(COUNT_ON_PAGE.items()))
+def test_the_published_test_count_is_the_real_one(page, pattern, request):
+    """The pages print a test count as evidence. An evidence number nobody
+    checks drifts, and then it is worse than no number at all."""
+    import re
+
+    import conftest
+
+    collected = request.config.stash.get(conftest.COLLECTED, None)
+    if not request.config.stash.get(conftest.WHOLE_SUITE, False):
+        pytest.skip("only a whole-suite run knows how many tests there are")
+
+    path = DOCS / page
+    if not path.is_file():
+        pytest.skip(f"{page} is not in this checkout")
+    found = re.findall(pattern, path.read_text(encoding="utf-8"))
+    assert found, f"{page} no longer states a test count where this test looks"
+    for stated in found:
+        assert int(stated) == collected, (
+            f"docs/{page} says {stated} tests; this run collected {collected}"
+        )

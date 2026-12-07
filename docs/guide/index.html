@@ -188,16 +188,23 @@ uv run python -m ecoepr.web.app</span>
 
   <h3>Check it works before trusting it</h3>
   <span class="cmd">uv run pytest</span>
-  <p class="small muted">453 tests, about fifteen seconds. Among them: a clean
+  <p class="small muted">454 tests, about fifteen seconds. Among them: a clean
   quarter must produce zero blocking exceptions, every injected fault must be
   caught, and a whole quarter must reconcile with the network stack blocked.</p>
 </section>
 
 <section id="walkthrough">
   <h2><span class="n">03</span>Your first quarter</h2>
-  <p>There are sample files in <code>docs/sample-data/</code>, or press
-  <strong>Load the demo quarter</strong> on the first screen to skip importing
-  altogether.</p>
+  <p>Download the four sample files and import them as they are:
+  <a href="../sample-data/battery_master.csv">battery_master.csv</a>,
+  <a href="../sample-data/build_sheet.csv">build_sheet.csv</a>,
+  <a href="../sample-data/sales_export.csv">sales_export.csv</a>,
+  <a href="../sample-data/invoice_register.csv">invoice_register.csv</a>
+  (also in <code>docs/sample-data/</code> in the repository). There is a fifth,
+  <a href="../sample-data/discharge_log.csv">discharge_log.csv</a>, for the
+  health score in section 07 - that one is not part of a filing and is uploaded
+  on its own screen. Or press <strong>Load the demo quarter</strong> on the
+  first screen to skip importing altogether.</p>
 
   <h3>Data → Files</h3>
   <p>Select all four CSVs at once. You are not asked what each file is: the
