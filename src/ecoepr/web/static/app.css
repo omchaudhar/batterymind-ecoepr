@@ -496,3 +496,64 @@ dl.basis dd {
   margin: var(--s1) 0 0; max-width: 72ch;
   font-size: 13px; line-height: 1.6; color: var(--ink-soft);
 }
+
+/* ---- Composition strip ------------------------------------------------ */
+/* One bar, one hue, labelled segments. No four-step ramp: a sequential ramp
+   encodes magnitude, and the segment's own width already does that - the
+   ramp would have been decoration that happens to cross the contrast
+   midpoint, forcing dark text on some steps and light text on others.
+
+   --accent/--accent-ink is the pair this app already validates for text on a
+   filled surface, and it flips with the theme: a dark green with white in
+   light mode, a light green with near-black in dark mode. --mark is a chart
+   fill with no ink to go with it, which is how the first version of this
+   ended up printing white on pale green. */
+.strip {
+  display: flex; margin: var(--s3) 0 var(--s2);
+  background: var(--grid); border-radius: 3px; overflow: hidden;
+}
+/* The 2px separation is a border inside the segment's own width, not a flex
+   gap: gaps are added to the 100% the widths already sum to, so the last
+   segment gets clipped by exactly the number of gaps. */
+.strip .seg {
+  position: relative; height: 34px; min-width: 5px;
+  border-right: 2px solid var(--panel);
+  display: flex; align-items: center; padding: 0 9px;
+  background: var(--accent); color: var(--accent-ink);
+  font: 600 11.5px/1 var(--ui); letter-spacing: 0.03em;
+  text-transform: uppercase; white-space: nowrap; overflow: hidden;
+}
+.strip .seg:last-child { border-right: 0; }
+.strip a.seg:hover { text-decoration: none; filter: brightness(1.1); }
+/* A hatch, not a second hue: the segment still reads as the same measure,
+   and the texture survives colour blindness, print and forced colours. */
+.strip .seg.soft::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg,
+    rgba(0,0,0,0.28) 0 3px, rgba(0,0,0,0) 3px 7px);
+}
+.strip .seg .nm { overflow: hidden; text-overflow: ellipsis; }
+.strip .seg .pc { margin-left: 7px; opacity: 0.8; flex: none;
+  font-variant-numeric: tabular-nums; }
+.strip-key {
+  display: flex; gap: var(--s4); flex-wrap: wrap; align-items: center;
+  margin: 0 0 var(--s3); font-size: 11.5px; color: var(--ink-faint);
+}
+.strip-key .thin { display: flex; align-items: center; gap: 7px; }
+.strip-key .hatch {
+  width: 13px; height: 13px; border-radius: 2px; flex: none;
+  background: var(--accent);
+  background-image: repeating-linear-gradient(135deg,
+    rgba(0,0,0,0.28) 0 3px, rgba(0,0,0,0) 3px 7px);
+}
+/* Names for segments too narrow to hold one. */
+.strip-outside { display: flex; gap: var(--s4); flex-wrap: wrap; margin: 0 0 var(--s2); }
+.strip-outside span { font-size: 11.5px; color: var(--ink-faint); }
+.strip-outside b { color: var(--ink-soft); font-weight: 600; }
+
+/* A magnitude bar under a ranked row. Scaled to the biggest in the list,
+   never to a total - see figures.magnitudes. */
+.exc-bar { display: block; height: 3px; background: var(--grid); margin-top: 9px; }
+.exc-bar i { display: block; height: 100%; background: var(--crit); }
+.exc.WARNING .exc-bar i { background: var(--warn); }
+.exc.INFO .exc-bar i { background: var(--info); }

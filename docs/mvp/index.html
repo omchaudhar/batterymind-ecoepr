@@ -240,10 +240,12 @@ footer { padding: 36px 0 60px; color: var(--ink-faint); font-size: 13px; }
     looked.
   </div>
   <figure>
-    <img src="shot-quarter.jpg" alt="The EcoEPR quarter screen: a 346,345.010 kg total above one horizontal bar per category, each with its unit count and confidence label, a red banner saying the filing is not ready because fourteen blocking exceptions are open, and a ranked list of those exceptions headed by a SKU filed as portable whose pack weighs 5.4 kg.">
-    <figcaption>A reconciled quarter. The figure per category, its confidence,
-    and what is stopping it being filed — biggest problem first, ranked by the
-    mass each one puts at risk. Here that is a single decimal slip in the
+    <img src="shot-quarter.jpg" alt="The EcoEPR quarter screen: a 346,345.010 kg total, a single segmented bar splitting it into EV at 64.5% and PORTABLE at 31.2% with the two small categories named beneath, most of it hatched to mark low confidence, then one horizontal bar per category with its unit count and confidence label, a red banner saying the filing is not ready because fourteen blocking exceptions are open, and a ranked list of those exceptions headed by a SKU filed as portable whose pack weighs 5.4 kg, each with a bar showing its mass against the largest.">
+    <figcaption>A reconciled quarter. The strip is the whole quarter, hatched
+    where the engine's confidence is low — here 95.7% of it. Then the figure
+    per category, and what is stopping it being filed — biggest problem first,
+    ranked by the mass each one puts at risk. Here that is a single decimal
+    slip in the
     battery master: a 540&nbsp;g handheld pack recorded as 5.400&nbsp;kg,
     inflating the portable line by 96 tonnes. Nothing about the weight itself
     looks wrong; what catches it is that 5.4&nbsp;kg contradicts the SKU's own
@@ -259,11 +261,12 @@ footer { padding: 36px 0 60px; color: var(--ink-faint); font-size: 13px; }
   So there is no screen that shows a figure without a path to its derivation,
   and the audit pack carries the same derivation in full.</p>
   <figure>
-    <img src="shot-working.jpg" alt="The drill-down screen for the EV category: a by-SKU table showing pieces, pack weight and weight basis, then every contributing line with its date, invoice number, piece count, the exact weight applied and the resulting mass.">
+    <img src="shot-working.jpg" alt="The drill-down screen for the EV category: a segmented bar splitting the category by SKU, with the segment whose weight came from a datasheet rather than a scale drawn hatched, then a by-SKU table showing pieces, pack weight and weight basis, then every contributing line with its date, invoice number, piece count, the exact weight applied and the resulting mass.">
     <figcaption>223,224.500 kg of EV batteries, broken to the SKU, then to
     every one of the 330 lines behind it — with the pack weight applied to
     each and whether that weight was weighed, taken from a datasheet, or
-    stale.</figcaption>
+    stale. The hatched segment is the 23.2% resting on a datasheet figure
+    nobody has put on a scale.</figcaption>
   </figure>
 </section>
 
@@ -275,7 +278,7 @@ footer { padding: 36px 0 60px; color: var(--ink-faint); font-size: 13px; }
   expected answer as it writes each line, rather than by running the engine —
   otherwise a wrong rule and a wrong expectation would agree with each other.</p>
   <div class="readings">
-    <div class="reading"><div class="k">Tests</div><div class="v">454</div>
+    <div class="reading"><div class="k">Tests</div><div class="v">473</div>
       <div class="n">Full suite, ~15 s</div></div>
     <div class="reading"><div class="k">Faults injected</div><div class="v">17</div>
       <div class="n">Each independently togglable</div></div>

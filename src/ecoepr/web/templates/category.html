@@ -10,13 +10,33 @@
 </p>
 
 <div class="notice">
-  <strong>How this number was made.</strong> {{ method }}.
+  <span class="grow"><strong>How this number was made.</strong> {{ method }}.
   The authoritative source is <span class="mono">{{ mass_source }}</span>:
   the obligation attaches to what was placed on the market, so production and
-  the invoice register are cross-checks, never addends.
+  the invoice register are cross-checks, never addends.</span>
 </div>
 
 <h2>By SKU</h2>
+{% if sku_strip and sku_strip|length > 1 %}
+<div class="strip">
+  {% for s in sku_strip %}
+  <span class="seg {{ 'soft' if s.uncertain }}" style="width: {{ s.width }}%"
+        title="{{ s.label }} — {{ s.value|kg }} kg, {{ s.percent }}% of this category{{ ' · weight not weighed' if s.uncertain }}">
+    {%- if s.labelled_inside %}<span class="nm">{{ s.label }}</span><span class="pc">{{ s.percent }}%</span>{% endif -%}
+  </span>
+  {% endfor %}
+</div>
+{% set thin = sku_strip | rejectattr('labelled_inside') | list %}
+{% if thin %}
+<p class="strip-outside">
+  {% for s in thin %}<span><b>{{ s.label }}</b> {{ s.percent }}%</span>{% endfor %}
+</p>
+{% endif %}
+{% if sku_strip | selectattr('uncertain') | list %}
+<p class="strip-key"><span class="thin"><span class="hatch"></span>
+  hatched: the pack weight behind it was not put on a scale</span></p>
+{% endif %}
+{% endif %}
 <div class="panel tight">
 <table>
   <thead><tr><th>SKU</th><th class="num">Pieces</th><th class="num">Pack weight</th>

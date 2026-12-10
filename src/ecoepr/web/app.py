@@ -39,6 +39,7 @@ from ..engine.registry import RULES
 from ..engine.r7_integrity import r7_dates
 from ..engine.result import RuleOutput
 from ..engine.run import reconcile
+from . import figures
 from ..enums import (
     BwmrCategory,
     Chemistry,
@@ -352,6 +353,13 @@ def view_run(request: Request, run_id: int):
 
     categories = persist.get_categories(conn, run_id)
     exceptions = persist.get_exceptions(conn, run_id)
+    total = sum((c.total_mass_kg for c in categories), ZERO)
+    shown = exceptions[:5]
+    # Confidence is the only uncertainty that can be totalled honestly: a
+    # category is LOW or it is not, and no kilogram sits in two categories.
+    soft = sum(
+        (c.total_mass_kg for c in categories if c.confidence.value == "LOW"), ZERO
+    )
     return render(
         request,
         "reconciliation.html",
@@ -359,8 +367,22 @@ def view_run(request: Request, run_id: int):
         nav="reconciliation",
         run=run,
         categories=categories,
-        total=sum((c.total_mass_kg for c in categories), ZERO),
-        exceptions=exceptions[:5],
+        total=total,
+        # Largest first: the strip's ramp is sequential, so its steps have to
+        # run with the quantity they encode. The rows below stay in category
+        # order, which is the order someone checking a filing reads them in.
+        composition=figures.strip(
+            [
+                (c.bwmr_category.value, c.total_mass_kg, c.confidence.value == "LOW")
+                for c in sorted(
+                    categories, key=lambda c: c.total_mass_kg, reverse=True
+                )
+            ]
+        ),
+        soft_mass=soft,
+        soft_share=(soft * 100 / total).quantize(Decimal("0.1")) if total else None,
+        exception_bars=figures.magnitudes([e.mass_at_risk_kg for e in shown]),
+        exceptions=shown,
         blockers=[e for e in exceptions if e.severity.value == "BLOCKER"],
         open_count=sum(1 for e in exceptions if e.status is ExceptionStatus.OPEN),
         runs=persist.list_runs(conn, limit=12),
@@ -404,6 +426,7 @@ def view_category(request: Request, run_id: int, category: str):
             request, "missing.html", conn=conn, what=f"{category} in run {run_id}"
         )
     derivation = result.derivation or {}
+    by_sku = derivation.get("by_sku", [])
     return render(
         request,
         "category.html",
@@ -411,7 +434,17 @@ def view_category(request: Request, run_id: int, category: str):
         nav="reconciliation",
         run=run,
         result=result,
-        by_sku=derivation.get("by_sku", []),
+        sku_strip=figures.strip(
+            [
+                (row["sku_code"], Decimal(str(row["mass_kg"])),
+                 str(row.get("weight_source", "")) != "WEIGHED")
+                for row in sorted(
+                    by_sku, key=lambda r: Decimal(str(r["mass_kg"])), reverse=True
+                )
+            ],
+            label_min=Decimal("14"),
+        ),
+        by_sku=by_sku,
         lines=derivation.get("lines", []),
         method=derivation.get("method", ""),
         mass_source=derivation.get("mass_source", ""),

@@ -565,3 +565,70 @@ def test_a_fully_reconciled_year_is_ready_but_not_called_filed(reconciled):
     page = reconciled.get("/calendar").text
     assert "reconciled" in page
     assert "quarters final" in page
+
+
+# --- The figures on the result screens -----------------------------------
+
+
+def _strip_widths(html: str) -> list[float]:
+    import re
+
+    block = html.split('<div class="strip">', 1)
+    if len(block) == 1:
+        return []
+    block = block[1].split("</div>", 1)[0]
+    return [float(w) for w in re.findall(r'style="width: ([0-9.]+)%"', block)]
+
+
+def test_the_composition_strip_fills_its_track_exactly(reconciled):
+    """A bar that adds up to 99.98% shows a sliver of empty track at the end
+    and reads as a rendering fault in a tool whose whole claim is arithmetic."""
+    page = reconciled.get(f"/run/{_run_id(reconciled)}")
+    widths = _strip_widths(page.text)
+    assert widths, "the run page draws no composition strip"
+    assert round(sum(widths), 2) == 100.00
+
+
+def test_the_strip_says_what_the_hatching_means(reconciled):
+    """Texture with no key is decoration. The hatch carries the one share
+    that can be totalled honestly - mass in low-confidence categories."""
+    page = reconciled.get(f"/run/{_run_id(reconciled)}")
+    assert "hatched:" in page.text
+    assert "low confidence" in page.text
+
+
+def test_the_page_never_prints_a_share_of_the_quarter_at_risk(reconciled):
+    """`total_mass_at_risk` is documented as deliberately not deduplicated -
+    one kilogram can be at risk for two independent reasons - so it has no
+    denominator. It may happen to fall under the quarter total, as it does in
+    this fixture, but nothing guarantees that, and a percentage built on it
+    would be a figure the data cannot support. So it is not published at all.
+    """
+    run_id = _run_id(reconciled)
+    page = reconciled.get(f"/run/{run_id}")
+
+    from ecoepr.engine import persist
+    from ecoepr.engine.result import total_mass_at_risk
+
+    conn = web.db()
+    at_risk = total_mass_at_risk(persist.get_exceptions(conn, int(run_id)))
+    assert at_risk > 0, "the fixture raises exceptions that carry mass"
+    assert f"{at_risk:,.3f}" not in page.text, "an un-deduplicated sum was published"
+    assert "of the quarter is at risk" not in page.text
+
+
+def test_exception_bars_are_scaled_to_the_largest_exception(reconciled):
+    import re
+
+    page = reconciled.get(f"/run/{_run_id(reconciled)}")
+    bars = [float(w) for w in re.findall(r'<i style="width: ([0-9.]+)%">', page.text)]
+    assert bars, "the ranked exceptions carry no magnitude bars"
+    assert max(bars) == 100.0, "the biggest exception fills its track"
+    assert bars == sorted(bars, reverse=True), "bars must follow the R8 ranking"
+
+
+def test_the_drill_down_draws_the_skus_behind_the_number(reconciled):
+    page = reconciled.get(f"/run/{_run_id(reconciled)}/category/PORTABLE")
+    widths = _strip_widths(page.text)
+    assert widths and round(sum(widths), 2) == 100.00
+    assert "SE-PT-LCO-7V4" in page.text

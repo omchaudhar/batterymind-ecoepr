@@ -34,6 +34,29 @@
       <span class="total">{{ total|kg }}</span>
       <span class="unit">kg total · {{ categories|length }} categories</span>
     </div>
+    {% if composition %}
+    <div class="strip">
+      {% for s in composition %}
+      <a class="seg {{ 'soft' if s.uncertain }}" style="width: {{ s.width }}%"
+         href="/run/{{ run.run_id }}/category/{{ s.label }}"
+         title="{{ s.label }} — {{ s.value|kg }} kg, {{ s.percent }}% of the quarter{{ ' · low confidence' if s.uncertain }}">
+        {%- if s.labelled_inside %}<span class="nm">{{ s.label }}</span><span class="pc">{{ s.percent }}%</span>{% endif -%}
+      </a>
+      {% endfor %}
+    </div>
+    {% set thin = composition | rejectattr('labelled_inside') | list %}
+    {% if thin %}
+    <p class="strip-outside">
+      {% for s in thin %}<span><b>{{ s.label }}</b> {{ s.percent }}%</span>{% endfor %}
+    </p>
+    {% endif %}
+    {% if soft_share %}
+    <p class="strip-key"><span class="thin"><span class="hatch"></span>
+      hatched: {{ soft_mass|kg }} kg, {{ soft_share }}% of the quarter, sits in
+      categories rated low confidence</span></p>
+    {% endif %}
+    {% endif %}
+
     <div class="barchart">
       {% for c in categories %}
       <a class="barrow" href="/run/{{ run.run_id }}/category/{{ c.bwmr_category.value }}"
@@ -68,6 +91,9 @@
           {% if e.affected_refs.get('mass_at_risk_estimated') %}<small>estimated</small>{% endif %}
         </span>
       </div>
+      {% if exception_bars and exception_bars[loop.index0] %}
+      <span class="exc-bar" title="{{ e.mass_at_risk_kg|kg }} kg — against the largest exception here, not against the quarter"><i style="width: {{ exception_bars[loop.index0] }}%"></i></span>
+      {% endif %}
       <div class="exc-meta">
         <span class="tag {{ e.severity.value }}">{{ e.severity.value }}</span>
         <span class="code">{{ e.rule_code }}</span>
